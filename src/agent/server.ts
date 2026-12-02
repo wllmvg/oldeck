@@ -114,7 +114,7 @@ export function startServer(o: AgentOptions) {
         server.timeout(req, 0); // the answer can take a while
         return json({ decision: await o.claude.asks.wait(body, req.signal) });
       }
-      if (path === "/api/me") return json({ paired: !!device, pcName: o.pcName, lang: o.lang });
+      if (path === "/api/me") return json({ paired: !!device, local, pcName: o.pcName, lang: o.lang });
       // the editor runs on the PC itself, which can read the PIN anyway, so loopback needs no pairing there
       if (path === "/edit" && !local) return text("forbidden: open the editor on the computer", 403);
       if (path === "/api/layout" && (device || local)) {

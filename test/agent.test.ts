@@ -179,7 +179,7 @@ describe("server", () => {
   test("an unpaired phone sees nothing", async () => {
     // fetch here is loopback, where only the editor's /api/layout skips pairing
     expect((await fetch(`${base}/api/media/art`)).status).toBe(401);
-    expect(await (await fetch(`${base}/api/me`)).json()).toMatchObject({ paired: false, pcName: "test-pc" });
+    expect(await (await fetch(`${base}/api/me`)).json()).toMatchObject({ paired: false, local: true, pcName: "test-pc" });
   });
   test("a foreign Host is refused", async () => {
     expect((await fetch(`${base}/api/me`, { headers: { host: "evil.example" } })).status).toBe(403);

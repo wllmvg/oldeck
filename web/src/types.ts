@@ -3,6 +3,8 @@ export type { Action, Category, Item, Layout, Page, Step, WidgetKind } from "../
 
 export interface Me {
   paired: boolean;
+  /** the browser runs on the PC itself */
+  local: boolean;
   pcName: string;
   lang: string;
 }
