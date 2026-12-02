@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import { MEDIA_COMMANDS, parseCombo, type MediaCommand } from "../../../src/agent/keys";
 import type { Strings } from "../i18n";
+import { APP_VOLUME_CHANGES, type AppVolumeChange } from "../../../src/agent/layout";
 import type { Action, Category, Item, Step, WidgetKind } from "../types";
 
 type StepType = Step["type"];
@@ -9,6 +10,7 @@ const STEP_DEFAULTS: { [K in StepType]: Extract<Step, { type: K }> } = {
   keys: { type: "keys", keys: "" },
   text: { type: "text", text: "" },
   media: { type: "media", command: "playpause" },
+  appvolume: { type: "appvolume", app: "spotify", change: "up" },
   delay: { type: "delay", ms: 500 },
 };
 
@@ -110,7 +112,7 @@ function ActionEditor({ action, t, onChange }: { action: Action | undefined; t: 
     <fieldset className="action">
       <legend>{t.action}</legend>
       <select aria-label={t.action} value={type} onChange={(e) => setType(e.target.value)}>
-        {(["none", "open", "keys", "text", "media", "macro"] as const).map((k) => (
+        {(["none", "open", "keys", "text", "media", "appvolume", "macro"] as const).map((k) => (
           <option key={k} value={k}>
             {t.actions[k]}
           </option>
@@ -202,6 +204,25 @@ function StepFields({ step, t, onChange }: { step: Step; t: Strings; onChange: (
             ))}
           </select>
         </label>
+      );
+    case "appvolume":
+      return (
+        <>
+          <label className="field">
+            <span>{t.appLabel}</span>
+            <input value={step.app} placeholder="spotify" spellCheck={false} autoCapitalize="off" onChange={(e) => onChange({ ...step, app: e.target.value.trim().toLowerCase() })} />
+          </label>
+          <label className="field">
+            <span>{t.mediaLabel}</span>
+            <select value={step.change} onChange={(e) => onChange({ ...step, change: e.target.value as AppVolumeChange })}>
+              {APP_VOLUME_CHANGES.map((c) => (
+                <option key={c} value={c}>
+                  {t.appVolumeChanges[c]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
       );
     case "delay":
       return (

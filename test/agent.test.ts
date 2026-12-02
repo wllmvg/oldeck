@@ -10,6 +10,7 @@ import { withHook } from "../src/agent/claude-hooks";
 import { createSpotify, parseAction, parseLrc } from "../src/agent/spotify";
 import { consentApp } from "../src/agent/calls";
 import { decodeFrames, encodeFrame, isDiscordId, memberFrom } from "../src/agent/discord";
+import { downloadFrom, friendsFrom, parseVdf } from "../src/agent/steam";
 import type { PhoneSettings } from "../src/agent/config";
 import { hostAllowed } from "../src/agent/guard";
 import { parseCombo } from "../src/agent/keys";
@@ -67,11 +68,15 @@ describe("keys and actions", () => {
   });
   test("a macro runs its steps in order", async () => {
     const log: string[] = [];
-    const input = { keys: async (v: number[]) => void log.push(`keys ${v}`), text: async (t: string) => void log.push(`text ${t}`) };
+    const input = {
+      keys: async (v: number[]) => void log.push(`keys ${v}`),
+      text: async (t: string) => void log.push(`text ${t}`),
+      appVolume: async (app: string, c: string) => void log.push(`${app} ${c}`),
+    };
     const open = async (t: string) => void log.push(`open ${t}`);
-    const steps = [{ type: "open", target: "notepad" }, { type: "delay", ms: 1 }, { type: "text", text: "hi" }, { type: "media", command: "next" }] as const;
+    const steps = [{ type: "open", target: "notepad" }, { type: "delay", ms: 1 }, { type: "text", text: "hi" }, { type: "media", command: "next" }, { type: "appvolume", app: "spotify", change: "up" }] as const;
     await runAction({ type: "macro", steps: [...steps] }, input, open);
-    expect(log).toEqual(["open notepad", "text hi", "keys 176"]);
+    expect(log).toEqual(["open notepad", "text hi", "keys 176", "spotify up"]);
   });
   test("volume messages from the phone are checked", () => {
     expect(parseVolume({ target: "master", volume: 0.5 })).toEqual({ target: "master", change: { volume: 0.5 } });
@@ -134,6 +139,7 @@ describe("server", () => {
     callMute: async (app, what) => (asked.push(what ? `${app}:${what}` : app), discordOpen),
     lock: async () => {},
     spotify: async (a) => void asked.push(a),
+    appVolume: async () => {},
   } satisfies Live;
   let discordOpen = true;
   const asks = createAsks(() => {}, "no", 2000);
@@ -426,5 +432,32 @@ describe("monitor", () => {
     ] }] }] };
     expect(cpuTempFrom(tree)).toBe(57.5);
     expect(cpuTempFrom({ Text: "Sensor", Children: [] })).toBeNull();
+  });
+});
+
+describe("steam", () => {
+  test("reads Valve's key-value files", () => {
+    const v = parseVdf(String.raw`"libraryfolders" { "0" { "path"  "C:\\Program Files (x86)\\Steam" } }`);
+    expect(v.libraryfolders["0"].path).toBe("C:/Program Files (x86)/Steam".replaceAll("/", String.fromCharCode(92)));
+  });
+  test("only games with work left are downloads", () => {
+    const m = (flags: number) => ({ AppState: { appid: "730", name: "CS2", StateFlags: String(flags), BytesDownloaded: "50", BytesToDownload: "200" } });
+    expect(downloadFrom(m(4))).toBeNull();
+    expect(downloadFrom(m(1026))).toMatchObject({ appid: "730", done: 50, total: 200, active: true });
+    expect(downloadFrom(m(6))).toMatchObject({ active: false });
+  });
+  test("online friends, the ones playing first", () => {
+    const f = friendsFrom([
+      { steamid: "1", personaname: "Zoe", personastate: 1 },
+      { steamid: "2", personaname: "Ana", personastate: 0 },
+      { steamid: "3", personaname: "Bea", personastate: 3, gameextrainfo: "Rocket League" },
+    ]);
+    expect(f.map((x) => [x.name, x.state, x.game])).toEqual([["Bea", "away", "Rocket League"], ["Zoe", "online", ""]]);
+  });
+  test("a volume widget can follow one app", () => {
+    const l = defaultLayout(true);
+    expect(l.pages.find((p) => p.id === "spotify")!.items.find((i) => i.id === "sp-mixer")!.app).toBe("spotify");
+    l.pages[0]!.items[0]!.app = "Spotify.exe";
+    expect(validateLayout(l).join()).toContain("app must be");
   });
 });

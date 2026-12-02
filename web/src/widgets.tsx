@@ -6,6 +6,7 @@ import { SpeedFull, SpeedGlance, SystemFull, SystemGlance, WeatherFull, WeatherG
 import { ClaudeFull, ClaudeGlance } from "./claude";
 import { SpotifyFull, SpotifyGlance } from "./spotify";
 import { DiscordFull, DiscordGlance } from "./discord";
+import { SteamFull, SteamGlance } from "./steam";
 import type { Ask, DiscordState, Item, LiveState, MediaInfo } from "./types";
 
 /** What every widget gets: texts, the PC's live state and a way to ask the PC for something. */
@@ -46,6 +47,7 @@ export function Glance({ item, ctx }: { item: Item; ctx: Ctx }) {
   if (item.widget === "onair") return <OnAirGlance item={item} ctx={ctx} />;
   if (item.widget === "claude") return <ClaudeGlance item={item} ctx={ctx} />;
   if (item.widget === "discord") return <DiscordGlance item={item} ctx={ctx} />;
+  if (item.widget === "steam") return <SteamGlance item={item} ctx={ctx} />;
   if (item.widget === "spotify") return <SpotifyGlance item={item} ctx={ctx} />;
   if (item.widget === "nowplaying") {
     const m = ctx.live?.media;
@@ -62,13 +64,15 @@ export function Glance({ item, ctx }: { item: Item; ctx: Ctx }) {
     );
   }
   if (item.widget === "mixer") {
+    const one = appSession(ctx, item);
     const master = ctx.live?.master;
+    const v = item.app ? one : master && { volume: master.volume, mute: master.mute, pid: "master" as const, name: ctx.t.master };
     return (
       <>
         <Title item={item} />
         <span className="mix-row">
-          <span className="w-value">{master ? (master.mute ? "—" : pct(master.volume)) : "…"}</span>
-          {master && <MuteButton ctx={ctx} target="master" mute={master.mute} name={ctx.t.master} />}
+          <span className="w-value">{v ? (v.mute ? "—" : pct(v.volume)) : item.app && ctx.live ? "—" : "…"}</span>
+          {v && <MuteButton ctx={ctx} target={v.pid} mute={v.mute} name={v.name} />}
         </span>
       </>
     );
@@ -96,6 +100,7 @@ export function Full({ item, ctx }: { item: Item; ctx: Ctx }) {
   if (item.widget === "onair") return <OnAirFull ctx={ctx} />;
   if (item.widget === "claude") return <ClaudeFull ctx={ctx} />;
   if (item.widget === "discord") return <DiscordFull ctx={ctx} />;
+  if (item.widget === "steam") return <SteamFull ctx={ctx} />;
   if (item.widget === "spotify") return <SpotifyFull ctx={ctx} />;
   if (item.widget === "nowplaying") {
     const m = ctx.live?.media;
@@ -117,9 +122,13 @@ export function Full({ item, ctx }: { item: Item; ctx: Ctx }) {
     if (!live) return <p className="center">{ctx.t.loading}</p>;
     return (
       <div className="mixer">
-        <Volume ctx={ctx} target="master" name={ctx.t.master} volume={live.master.volume} mute={live.master.mute} />
-        {live.sessions.length === 0 && <p className="w-sub">{ctx.t.noAudio}</p>}
-        {live.sessions.map((s) => (
+        {item.app ? (
+          appSessions(ctx, item).length === 0 && <p className="w-sub">{ctx.t.appSilent(item.app)}</p>
+        ) : (
+          <Volume ctx={ctx} target="master" name={ctx.t.master} volume={live.master.volume} mute={live.master.mute} />
+        )}
+        {!item.app && live.sessions.length === 0 && <p className="w-sub">{ctx.t.noAudio}</p>}
+        {(item.app ? appSessions(ctx, item) : live.sessions).map((s) => (
           <Volume key={s.pid} ctx={ctx} target={s.pid} name={s.system ? ctx.t.systemSounds : s.name} volume={s.volume} mute={s.mute} />
         ))}
       </div>
@@ -174,6 +183,13 @@ function MuteButton({ ctx, target, mute, name }: { ctx: Ctx; target: "master" | 
 const SEND_EVERY_MS = 80;
 
 /** A volume slider that follows the finger locally and sends at most one change every 80 ms. */
+/** The audio sessions of the app a volume widget is tied to; Windows names them after the process. */
+const appSessions = (ctx: Ctx, item: Item) => (ctx.live?.sessions ?? []).filter((s) => !!item.app && s.name.toLowerCase() === item.app);
+function appSession(ctx: Ctx, item: Item) {
+  const s = appSessions(ctx, item)[0];
+  return s && { volume: s.volume, mute: s.mute, pid: s.pid, name: s.name };
+}
+
 function Volume({ ctx, target, name, volume, mute }: { ctx: Ctx; target: "master" | number; name: string; volume: number; mute: boolean }) {
   const [local, setLocal] = useState<number | null>(null);
   const last = useRef(0);

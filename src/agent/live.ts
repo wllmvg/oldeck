@@ -6,6 +6,7 @@ import { mediaKey, type MediaCommand } from "./keys";
 import { createSensors, type Gpu } from "./sensors";
 import { createSpeedTest, type SpeedState } from "./speedtest";
 import type { Spotify, SpotifyAction, SpotifyState } from "./spotify";
+import type { Steam, SteamState } from "./steam";
 import { createWeather, type Weather } from "./weather";
 import type { WinHelper } from "./win/helper";
 
@@ -53,8 +54,11 @@ export interface LiveState {
   claude: ClaudeSummary | null;
   /** null while it hasn't been read yet */
   spotify: SpotifyState | null;
+  /** null when Steam is not installed */
+  steam: SteamState | null;
 }
 export type VolumeTarget = "master" | number;
+const APP_STEP = 0.1;
 export interface VolumeChange {
   volume?: number;
   mute?: boolean;
@@ -100,7 +104,7 @@ export function systemFrom(prev: number[] | null, now: number[]): Omit<SystemSta
 
 const apps = (keys: unknown) => [...new Set((Array.isArray(keys) ? keys : []).map((k) => consentApp(String(k))))];
 
-export function createLive(helper: WinHelper, place: Place, spotify: Spotify) {
+export function createLive(helper: WinHelper, place: Place, spotify: Spotify, steam: Steam) {
   let current: LiveState | null = null;
   let art: { type: string; bytes: Uint8Array<ArrayBuffer> } | null = null;
   let artFor = "";
@@ -117,12 +121,14 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify) {
   const claude = createClaude();
   let claudeState: ClaudeSummary | null = null;
   let spotifyState: SpotifyState | null = null;
+  let steamState: SteamState | null = null;
   let spotifyDue = true;
   let spotifyError = "";
 
   async function poll() {
     // transcripts every 7th poll (about 10 s); a slow read never holds up the rest
     if (tick % 7 === 0) claude.summary().then((c) => void (claudeState = c)).catch((e) => console.error(`[claude] ${e.message}`));
+    if (tick % 2 === 0) steam.state().then((s) => void (steamState = s)).catch((e) => console.error(`[steam] ${e.message}`));
     // Spotify every other poll (3 s, well inside its rate limit), and right after a command
     const readSpotify = spotifyDue || tick % 2 === 1;
     spotifyDue = false;
@@ -164,6 +170,7 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify) {
       onAir: { mic: apps(raw.mic) },
       claude: claudeState,
       spotify: spotifyState,
+      steam: steamState,
     };
     if (JSON.stringify(next) !== JSON.stringify(current)) {
       current = next;
@@ -187,6 +194,15 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify) {
     },
     keys: (vks) => helper.call<void>("keys", { vks }),
     text: (text) => helper.call<void>("text", { text }),
+    async appVolume(app, change) {
+      const mine = (current?.sessions ?? []).filter((s) => s.name.toLowerCase() === app);
+      if (!mine.length) throw new Error(`${app} is not playing`);
+      // an app can have several sessions; they move together from the first one's level
+      const muted = !mine[0]!.mute;
+      const level = Math.min(1, Math.max(0, mine[0]!.volume + (change === "up" ? APP_STEP : -APP_STEP)));
+      for (const s of mine) await helper.call<void>("session", { pid: s.pid, ...(change === "mute" ? { mute: muted } : { volume: level, mute: false }) });
+      await live.refresh();
+    },
     media: (command) => helper.call<void>("keys", { vks: [mediaKey(command)] }),
     volume: (target, change) =>
       target === "master" ? helper.call<void>("master", { ...change }) : helper.call<void>("session", { pid: target, ...change }),

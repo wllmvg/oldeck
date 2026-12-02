@@ -1,11 +1,12 @@
 import { spawn } from "node:child_process";
 import { mediaKey, parseCombo } from "./keys";
-import type { Action, Step } from "./layout";
+import type { Action, AppVolumeChange, Step } from "./layout";
 
 /** What actions need from Windows beyond `start` (the helper process, or a fake in tests). */
 export interface Input {
   keys(vks: number[]): Promise<void>;
   text(text: string): Promise<void>;
+  appVolume(app: string, change: AppVolumeChange): Promise<void>;
 }
 
 /** Opens an app, file, URL or URI with Windows `start`. */
@@ -34,6 +35,8 @@ export async function runAction(a: Action | Step, input: Input, open = openTarge
       return input.text(a.text);
     case "media":
       return input.keys([mediaKey(a.command)]);
+    case "appvolume":
+      return input.appVolume(a.app, a.change);
     case "delay":
       return void (await Bun.sleep(a.ms));
     case "macro":

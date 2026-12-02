@@ -2,7 +2,7 @@ import { readJson, writeJson } from "./config";
 import { MEDIA_COMMANDS, parseCombo, type MediaCommand } from "./keys";
 
 export const CATEGORIES = ["app", "system", "media", "ai", "home", "game"] as const;
-export const WIDGETS = ["clock", "nowplaying", "mixer", "system", "weather", "speedtest", "onair", "claude", "spotify", "discord"] as const;
+export const WIDGETS = ["clock", "nowplaying", "mixer", "system", "weather", "speedtest", "onair", "claude", "spotify", "discord", "steam"] as const;
 export const MAX_TEXT = 2000;
 export const MAX_STEPS = 30;
 export const MAX_DELAY_MS = 10_000;
@@ -20,7 +20,11 @@ export type Step =
   | { type: "keys"; keys: string }
   | { type: "text"; text: string }
   | { type: "media"; command: MediaCommand }
+  /** one app's own volume in Windows' mixer, not the whole PC's */
+  | { type: "appvolume"; app: string; change: AppVolumeChange }
   | { type: "delay"; ms: number };
+export const APP_VOLUME_CHANGES = ["up", "down", "mute"] as const;
+export type AppVolumeChange = (typeof APP_VOLUME_CHANGES)[number];
 export type Action = Exclude<Step, { type: "delay" }> | { type: "macro"; steps: Step[] };
 export interface Item {
   id: string;
@@ -34,6 +38,8 @@ export interface Item {
   category?: Category;
   action?: Action;
   widget?: WidgetKind;
+  /** volume widget only: one app's own volume (lowercase process name) instead of the whole PC */
+  app?: string;
 }
 export interface Page {
   id: string;
@@ -79,6 +85,8 @@ export function validateLayout(l: any): string[] {
         errs.push(`${w}: needs a label (up to ${MAX_LABEL} characters) and an icon name like "brand-spotify"`);
       if (it.category !== undefined && !CATEGORIES.includes(it.category)) errs.push(`${w}: unknown category "${it.category}"`);
       if (it.kind === "widget" && !WIDGETS.includes(it.widget)) errs.push(`${w}: unknown widget "${it.widget}"`);
+      if (it.app !== undefined && (typeof it.app !== "string" || !APP.test(it.app) || it.app !== it.app.toLowerCase()))
+        errs.push(`${w}: app must be a lowercase process name like "spotify"`);
       if (it.action !== undefined) {
         const problem = actionProblem(it.action);
         if (problem) errs.push(`${w}.action: ${problem}`);
@@ -111,6 +119,9 @@ function stepProblem(s: any): string | null {
       return typeof s.text === "string" && s.text.length > 0 && s.text.length <= MAX_TEXT ? null : `"text" needs 1-${MAX_TEXT} characters`;
     case "media":
       return MEDIA_COMMANDS.includes(s.command) ? null : `"media" command must be one of ${MEDIA_COMMANDS.join(", ")}`;
+    case "appvolume":
+      if (typeof s.app !== "string" || !APP.test(s.app) || s.app !== s.app.toLowerCase()) return `"appvolume" needs an "app": a lowercase process name like "spotify"`;
+      return APP_VOLUME_CHANGES.includes(s.change) ? null : `"appvolume" change must be one of ${APP_VOLUME_CHANGES.join(", ")}`;
     case "delay":
       return int(s.ms, 1, MAX_DELAY_MS) ? null : `"delay" needs "ms" between 1 and ${MAX_DELAY_MS}`;
     default:
@@ -234,10 +245,10 @@ export function defaultLayout(spanish: boolean): Layout {
         apps: ["spotify", "rocketleague"],
         items: [
           widget("sp-player", "spotify", 1, 1, 5, 3, "Spotify", "brand-spotify"),
-          widget("sp-mixer", "mixer", 6, 1, 3, 2, s("Volumen", "Volume"), "adjustments-horizontal"),
-          media("sp-voldown", 6, 3, s("Vol −", "Vol −"), "volume-2", "volumedown"),
-          media("sp-volup", 7, 3, s("Vol +", "Vol +"), "volume", "volumeup"),
-          media("sp-mute", 8, 3, s("Silencio", "Mute"), "volume-off", "mute"),
+          { ...widget("sp-mixer", "mixer", 6, 1, 3, 2, s("Volumen de Spotify", "Spotify volume"), "adjustments-horizontal"), app: "spotify" },
+          item("sp-voldown", 6, 3, s("Vol −", "Vol −"), "volume-2", "media", { type: "appvolume", app: "spotify", change: "down" }),
+          item("sp-volup", 7, 3, s("Vol +", "Vol +"), "volume", "media", { type: "appvolume", app: "spotify", change: "up" }),
+          item("sp-mute", 8, 3, s("Silencio", "Mute"), "volume-off", "media", { type: "appvolume", app: "spotify", change: "mute" }),
         ],
       },
       {
@@ -248,6 +259,19 @@ export function defaultLayout(spanish: boolean): Layout {
         items: [
           widget("discord", "discord", 1, 1, 5, 3, "Discord", "brand-discord"),
           widget("onair", "onair", 6, 1, 3, 3, "On Air", "broadcast"),
+        ],
+      },
+      {
+        id: "steam",
+        name: "Steam",
+        icon: "brand-steam",
+        apps: ["steam", "steamwebhelper"],
+        items: [
+          widget("steam", "steam", 1, 1, 6, 3, "Steam", "brand-steam"),
+          open("st-library", 7, 1, s("Biblioteca", "Library"), "books", "game", "steam://open/games"),
+          open("st-downloads", 7, 2, s("Descargas", "Downloads"), "download", "game", "steam://open/downloads"),
+          open("st-friends", 7, 3, s("Amigos", "Friends"), "users", "game", "steam://open/friends"),
+          open("st-bigpicture", 8, 1, "Big Picture", "device-tv", "game", "steam://open/bigpicture"),
         ],
       },
       {

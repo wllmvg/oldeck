@@ -13,6 +13,8 @@ import { isClientId, parseAction, type Spotify } from "./spotify";
 import { spotifyPage } from "./spotify-page";
 import { isDiscordId, isDiscordSecret, type Discord } from "./discord";
 import { discordPage } from "./discord-page";
+import { isSteamKey, type Steam } from "./steam";
+import { steamPage } from "./steam-page";
 
 export interface AgentOptions {
   port: number;
@@ -34,6 +36,7 @@ export interface AgentOptions {
   /** Claude Code prompts waiting for a phone, the secret the hook proves itself with, and session transcripts */
   spotify?: Spotify;
   discord?: Discord;
+  steam?: Steam;
   claude?: { asks: Asks; hookToken: string; chat: (id: string) => Promise<ChatLine[] | null> };
 }
 
@@ -84,6 +87,10 @@ export function startServer(o: AgentOptions) {
         const token = await o.pairing.pair(body?.pin, body?.name);
         if (!token) return json({ error: "bad-pin" }, 401);
         return json({ ok: true }, 200, { "set-cookie": `${COOKIE}=${token}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict` });
+      }
+      if (path.startsWith("/steam/") || path === "/steam") {
+        if (!local || !o.steam) return text("forbidden: open this page on the computer", 403);
+        return steamRoute(req, path, o, o.steam);
       }
       if (path.startsWith("/discord/") || path === "/discord") {
         if (!local || !o.discord) return text("forbidden: open this page on the computer", 403);
@@ -230,6 +237,29 @@ export function startServer(o: AgentOptions) {
 
 const html = (body: string) => new Response(body, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 const seeOther = (to: string) => new Response(null, { status: 303, headers: { location: to } });
+
+/** The PC-only page for the Steam Web API key. */
+async function steamRoute(req: Request, path: string, o: AgentOptions, st: Steam): Promise<Response> {
+  const page = (extra: { message?: string; error?: string } = {}) => html(steamPage({ steam: st, spanish: o.spanish, ...extra }));
+  if (req.method === "POST") {
+    // a form on another site can't change the key
+    const origin = req.headers.get("origin");
+    if (!origin || !hostAllowed(URL.parse(origin)?.host ?? null)) return text("forbidden: bad origin", 403);
+    if (path === "/steam/key") {
+      const key = String((await req.formData().catch(() => null))?.get("key") ?? "").trim();
+      if (!isSteamKey(key)) return page({ error: o.spanish ? "Esa clave no es válida: son 32 letras y números." : "That key is not valid: it is 32 letters and digits." });
+      await st.setKey(key.toUpperCase());
+      return seeOther("/steam");
+    }
+    if (path === "/steam/forget") {
+      await st.setKey(null);
+      return seeOther("/steam");
+    }
+    return text("not found", 404);
+  }
+  if (path === "/steam") return page();
+  return text("not found", 404);
+}
 
 /** The PC-only Discord connection page and its steps. */
 async function discordRoute(req: Request, path: string, o: AgentOptions, dc: Discord): Promise<Response> {

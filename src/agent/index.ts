@@ -13,6 +13,7 @@ import { openTarget } from "./actions";
 import { createLive } from "./live";
 import { createSpotify } from "./spotify";
 import { createDiscord } from "./discord";
+import { createSteam } from "./steam";
 import { WinHelper } from "./win/helper";
 import { dataDir, loadSettings, savePhoneSettings, type PhoneSettings } from "./config";
 import { loadLayout, saveLayout, type Layout } from "./layout";
@@ -50,9 +51,11 @@ const asks = createAsks((list) => server.publish("all", JSON.stringify({ type: "
 const helper = new WinHelper();
 const spotify = createSpotify(settings.port);
 await spotify.loaded;
+const steam = createSteam();
+await steam.loaded;
 const discord = createDiscord(settings.port, () => server.publish("all", JSON.stringify({ type: "discord", discord: discord.state() })));
 await discord.loaded;
-const { live, start: startLive } = createLive(helper, settings.weather, spotify);
+const { live, start: startLive } = createLive(helper, settings.weather, spotify, steam);
 const server = startServer({
   port: settings.port,
   webDir: join(import.meta.dir, "../../dist/web"),
@@ -79,6 +82,7 @@ const server = startServer({
   },
   spotify,
   discord,
+  steam,
   claude: { asks, hookToken, chat: live.chat },
   phones: createAwayLock(() => live.lock(), () => phoneSettings.lockAfter * 1000),
 });

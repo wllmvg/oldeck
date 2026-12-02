@@ -2226,3 +2226,104 @@ button:disabled {
     transition: none;
   }
 }
+
+/* ---------- steam ---------- */
+.st-glance {
+  margin-top: auto;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.st-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.st-dl,
+.st-friend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.st-dl img {
+  width: 92px;
+  aspect-ratio: 460 / 215;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--key);
+  flex: none;
+}
+.st-dl-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.st-dl-text b,
+.st-dl-text small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.st-dl-text b {
+  font-size: 14px;
+  font-weight: 500;
+}
+.st-dl .sp-bar {
+  margin: 6px 0 4px;
+}
+.st-faces {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.st-faces img {
+  border-radius: 6px;
+  flex: none;
+}
+.st-faces img.playing,
+.st-friend.playing img {
+  box-shadow: 0 0 0 2px var(--ok);
+}
+.st-faces small {
+  margin-left: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.st-full {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 20px;
+}
+.st-full section {
+  min-height: 0;
+  overflow: auto;
+}
+.st-h {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.st-full .st-dl img {
+  width: 120px;
+}
+.st-friend img {
+  border-radius: 8px;
+  flex: none;
+}
+.st-friend small {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.st-friend.playing small {
+  color: var(--ok);
+}
+.st-friend.away {
+  opacity: 0.6;
+}

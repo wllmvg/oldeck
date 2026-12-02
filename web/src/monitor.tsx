@@ -11,7 +11,7 @@ const num = (locale: string, v: number, digits = 0) => v.toLocaleString(locale, 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const gb = (locale: string, bytes: number) => num(locale, bytes / 1024 ** 3, 1);
 /** bytes per second → "1,2 MB/s" */
-function rate(locale: string, b: number) {
+export function rate(locale: string, b: number) {
   if (b >= 1024 ** 2) return `${num(locale, b / 1024 ** 2, 1)} MB/s`;
   if (b >= 1024) return `${num(locale, b / 1024, 0)} KB/s`;
   return `${num(locale, b, 0)} B/s`;
