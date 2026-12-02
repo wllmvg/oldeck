@@ -14,4 +14,6 @@ export type { DiscordMember, DiscordState } from "../../src/agent/discord";
 export type { SteamDownload, SteamFriend, SteamState } from "../../src/agent/steam";
 export type { Drive, Storage } from "../../src/agent/live";
 export type { NetState, PingStats, Wifi } from "../../src/agent/net";
+export type { LolGame, LolPick, LolPlayer, LolSelect, LolState } from "../../src/agent/lol";
+export type { Champion as LolChampion, LolBuild, Position as LolPosition } from "../../src/agent/opgg";
 export type { Lyrics, Playing, PlaylistInfo, SpotifyState, Track as SpotifyTrack } from "../../src/agent/spotify";

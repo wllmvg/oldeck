@@ -2555,3 +2555,246 @@ button:disabled {
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- league of legends ---------- */
+.lol-champ {
+  display: block;
+  border-radius: 8px;
+  background: var(--key);
+  flex: none;
+}
+.lol-glance {
+  margin-top: auto;
+  display: grid;
+  gap: 8px;
+}
+.lol-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.lol-text {
+  display: grid;
+  min-width: 0;
+}
+.lol-text small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lol-kda {
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lol-timers {
+  display: flex;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.lol-full {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) 2fr;
+  gap: 16px;
+}
+.lol-side {
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+.lol-phase {
+  margin: 0;
+  font-weight: 600;
+}
+.lol-team {
+  display: grid;
+  gap: 4px;
+}
+.lol-team > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lol-pick {
+  border-radius: 10px;
+  padding: 2px;
+  outline: 2px solid transparent;
+}
+.lol-pick.on {
+  outline-color: var(--accent);
+}
+.lol-main {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lol-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.lol-chip,
+.lol-chip-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  border-radius: 12px;
+  background: var(--key);
+  font-size: 14px;
+}
+.lol-chip {
+  padding: 0 10px 0 6px;
+}
+.lol-chip:has(.lol-chip-main) {
+  padding: 0;
+}
+.lol-chip-main {
+  padding: 0 10px 0 6px;
+  background: none;
+}
+.lol-roles {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 12px;
+  background: var(--key);
+}
+.lol-roles button {
+  min-width: 44px;
+  min-height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  font-size: 18px;
+  color: var(--text-2);
+}
+.lol-roles button.on {
+  background: var(--accent);
+  color: #000;
+}
+.lol-build-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.lol-build {
+  display: grid;
+  gap: 12px;
+}
+.lol-build p {
+  margin: 0;
+}
+.lol-build h4 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.lol-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+.lol-items {
+  display: flex;
+  gap: 4px;
+}
+.lol-items img {
+  border-radius: 6px;
+  background: var(--key);
+}
+.lol-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.lol-skills span {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--key);
+  font-size: 12px;
+  font-weight: 600;
+}
+.lol-skills .k-R {
+  background: var(--accent);
+  color: #000;
+}
+.lol-tips {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.lol-source {
+  font-size: 12px;
+}
+.lol-picker {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lol-picker-top {
+  display: flex;
+  gap: 8px;
+}
+.lol-picker-top input {
+  flex: 1;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #2a2a2a;
+  border-radius: 10px;
+  background: var(--key);
+  color: var(--text);
+  font: inherit;
+}
+.lol-picker-top input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.lol-grid {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 6px;
+}
+.lol-grid button {
+  width: 100%;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 6px 2px;
+  border-radius: 10px;
+}
+.lol-grid button:active {
+  background: var(--key);
+}
+.lol-grid small {
+  font-size: 11px;
+  color: var(--text-2);
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

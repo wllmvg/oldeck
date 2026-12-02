@@ -1,0 +1,147 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { Position } from "./opgg";
+
+/** shortcut: the default install folder only; read the client's command line if League lives elsewhere. */
+const INSTALL = "C:\\Riot Games\\League of Legends";
+const GAME = "https://127.0.0.1:2999/liveclientdata/allgamedata";
+const DRAGON_RESPAWN = 300;
+const BARON_RESPAWN = 360;
+const FIRST_DRAGON = 300;
+
+/** the client's own names for roles → OP.GG's */
+const ROLE: Record<string, Position> = { top: "top", jungle: "jungle", middle: "mid", bottom: "adc", utility: "support" };
+
+export interface LolPick {
+  /** Data Dragon key ("Ahri"); "" while nothing is picked */
+  key: string;
+  position: Position | null;
+  me: boolean;
+}
+export interface LolSelect {
+  /** your champion, picked or hovered */
+  champion: string;
+  position: Position | null;
+  /** seconds left in this step */
+  timeLeft: number;
+  allies: LolPick[];
+  enemies: LolPick[];
+}
+export interface LolPlayer {
+  key: string;
+  name: string;
+  position: Position | null;
+  level: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  cs: number;
+  items: number[];
+  dead: boolean;
+  me: boolean;
+}
+export interface LolGame {
+  /** seconds since the start */
+  time: number;
+  gold: number;
+  allies: LolPlayer[];
+  enemies: LolPlayer[];
+  /** seconds until the next dragon or baron, when it can be told from the game's events */
+  dragon: number | null;
+  baron: number | null;
+}
+export interface LolState {
+  phase: "select" | "game";
+  select: LolSelect | null;
+  game: LolGame | null;
+}
+
+const tls = { rejectUnauthorized: false }; // both local APIs use Riot's self-signed certificate
+
+/** The live game's data → what the panel shows. */
+export function gameFrom(d: any): LolGame {
+  const meName = String(d.activePlayer?.riotId ?? d.activePlayer?.summonerName ?? "");
+  const players: any[] = d.allPlayers ?? [];
+  const mine = players.find((p) => (p.riotId ?? p.summonerName) === meName);
+  const myTeam = mine?.team ?? "ORDER";
+  const time = Math.floor(Number(d.gameData?.gameTime) || 0);
+  const player = (p: any): LolPlayer => ({
+    key: String(p.rawChampionName ?? "").replace(/^game_character_displayname_/, "") || String(p.championName ?? ""),
+    name: String(p.riotId ?? p.summonerName ?? "").replace(/#.*$/, ""),
+    position: ROLE[String(p.position ?? "").toLowerCase()] ?? null,
+    level: Number(p.level) || 0,
+    kills: Number(p.scores?.kills) || 0,
+    deaths: Number(p.scores?.deaths) || 0,
+    assists: Number(p.scores?.assists) || 0,
+    cs: Number(p.scores?.creepScore) || 0,
+    items: (p.items ?? []).sort((a: any, b: any) => a.slot - b.slot).map((i: any) => Number(i.itemID)),
+    dead: !!p.isDead,
+    me: p === mine,
+  });
+  const events: any[] = d.events?.Events ?? [];
+  const last = (name: string) => events.filter((e) => e.EventName === name).at(-1)?.EventTime as number | undefined;
+  const dragonKill = last("DragonKill");
+  const baronKill = last("BaronKill");
+  const dragonAt = dragonKill !== undefined ? dragonKill + DRAGON_RESPAWN : FIRST_DRAGON;
+  return {
+    time,
+    gold: Math.floor(Number(d.activePlayer?.currentGold) || 0),
+    allies: players.filter((p) => p.team === myTeam).map(player),
+    enemies: players.filter((p) => p.team !== myTeam).map(player),
+    dragon: dragonAt > time ? Math.round(dragonAt - time) : null,
+    baron: baronKill !== undefined && baronKill + BARON_RESPAWN > time ? Math.round(baronKill + BARON_RESPAWN - time) : null,
+  };
+}
+
+/** The client's champion-select session → what the panel shows; `keyOf` turns champion ids into keys. */
+export function selectFrom(s: any, keyOf: (id: number) => string): LolSelect {
+  const pick = (p: any, me: boolean): LolPick => ({
+    key: keyOf(Number(p.championId) || Number(p.championPickIntent) || 0),
+    position: ROLE[String(p.assignedPosition ?? "").toLowerCase()] ?? null,
+    me,
+  });
+  const allies = (s.myTeam ?? []).map((p: any) => pick(p, p.cellId === s.localPlayerCellId));
+  const me = allies.find((p: LolPick) => p.me);
+  return {
+    champion: me?.key ?? "",
+    position: me?.position ?? null,
+    timeLeft: Math.max(0, Math.round((Number(s.timer?.adjustedTimeLeftInPhase) || 0) / 1000)),
+    allies,
+    enemies: (s.theirTeam ?? []).map((p: any) => pick(p, false)),
+  };
+}
+
+export type Lol = ReturnType<typeof createLol>;
+
+/** League on this PC: champion select from the client's local API, the match from the game's Live Client Data API. */
+export function createLol(keyOf: () => Promise<(id: number) => string>) {
+  async function client(): Promise<{ port: string; auth: string } | null> {
+    const lock = await readFile(join(INSTALL, "lockfile"), "utf8").catch(() => "");
+    const [, , port, password] = lock.split(":");
+    return port && password ? { port, auth: `Basic ${btoa(`riot:${password}`)}` } : null;
+  }
+
+  async function select(): Promise<LolSelect | null> {
+    const c = await client();
+    if (!c) return null;
+    const get = (path: string) => fetch(`https://127.0.0.1:${c.port}${path}`, { headers: { authorization: c.auth }, tls, signal: AbortSignal.timeout(1500) } as RequestInit);
+    const r = await get("/lol-champ-select/v1/session").catch(() => null);
+    if (!r?.ok) return null; // not in champion select
+    return selectFrom(await r.json(), await keyOf().catch(() => () => ""));
+  }
+
+  async function game(): Promise<LolGame | null> {
+    const r = await fetch(GAME, { tls, signal: AbortSignal.timeout(1500) } as RequestInit).catch(() => null);
+    if (!r?.ok) return null; // no match running, or still loading
+    return gameFrom(await r.json());
+  }
+
+  return {
+    async state(): Promise<LolState | null> {
+      const g = await game();
+      if (g) return { phase: "game", select: null, game: g };
+      const s = await select();
+      return s ? { phase: "select", select: s, game: null } : null;
+    },
+  };
+}

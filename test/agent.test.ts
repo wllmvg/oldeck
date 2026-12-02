@@ -19,6 +19,8 @@ import { addKey, minGrid, place, removePage } from "../web/src/edit/ops";
 import { COOKIE, MAX_TRIES, Pairing, readCookie } from "../src/agent/pairing";
 import { storageFrom, systemFrom, type Live } from "../src/agent/live";
 import { statsFrom, wifiFrom } from "../src/agent/net";
+import { parseOpgg } from "../src/agent/opgg";
+import { gameFrom, selectFrom } from "../src/agent/lol";
 import { cpuTempFrom } from "../src/agent/sensors";
 import { parseVolume, startServer } from "../src/agent/server";
 
@@ -484,5 +486,35 @@ describe("steam", () => {
     expect(l.pages.find((p) => p.id === "spotify")!.items.find((i) => i.id === "sp-mixer")!.app).toBe("spotify");
     l.pages[0]!.items[0]!.app = "Spotify.exe";
     expect(validateLayout(l).join()).toContain("app must be");
+  });
+});
+
+describe("league of legends", () => {
+  test("reads OP.GG's text answers", () => {
+    const text = ["class A: name,data", "class D: wins,list", "", 'A("Twisted Fate",D(0.51,[D(1,null),D(-2,[\"x\",true])]))'].join(String.fromCharCode(10));
+    expect(parseOpgg(text)).toEqual({ name: "Twisted Fate", data: { wins: 0.51, list: [{ wins: 1, list: null }, { wins: -2, list: ["x", true] }] } });
+  });
+  test("a live match: my team, lane rival and dragon timer", () => {
+    const g = gameFrom({
+      activePlayer: { riotId: "Willy#LAN", currentGold: 1234.5 },
+      allPlayers: [
+        { riotId: "Willy#LAN", team: "CHAOS", rawChampionName: "game_character_displayname_Ahri", position: "MIDDLE", level: 6, scores: { kills: 2, deaths: 1, assists: 3, creepScore: 80 }, items: [{ itemID: 1056, slot: 0 }] },
+        { riotId: "Zed#1", team: "ORDER", rawChampionName: "game_character_displayname_Zed", position: "MIDDLE", scores: {}, items: [] },
+      ],
+      events: { Events: [{ EventName: "DragonKill", EventTime: 400 }] },
+      gameData: { gameTime: 500.7 },
+    });
+    expect(g).toMatchObject({ time: 500, gold: 1234, dragon: 200, baron: null });
+    expect(g.allies[0]).toMatchObject({ key: "Ahri", name: "Willy", position: "mid", kills: 2, cs: 80, items: [1056], me: true });
+    expect(g.enemies[0]).toMatchObject({ key: "Zed", position: "mid", me: false });
+  });
+  test("champion select follows role swaps", () => {
+    const keys: Record<number, string> = { 103: "Ahri", 238: "Zed" };
+    const s = selectFrom(
+      { localPlayerCellId: 2, timer: { adjustedTimeLeftInPhase: 25_400 }, myTeam: [{ cellId: 1, championId: 0, assignedPosition: "top" }, { cellId: 2, championId: 0, championPickIntent: 103, assignedPosition: "utility" }], theirTeam: [{ cellId: 5, championId: 238 }] },
+      (id) => keys[id] ?? "",
+    );
+    expect(s).toMatchObject({ champion: "Ahri", position: "support", timeLeft: 25 });
+    expect(s.enemies[0]!.key).toBe("Zed");
   });
 });

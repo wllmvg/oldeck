@@ -14,6 +14,8 @@ import { createLive } from "./live";
 import { createSpotify } from "./spotify";
 import { createDiscord } from "./discord";
 import { createSteam } from "./steam";
+import { createOpgg } from "./opgg";
+import { createLol } from "./lol";
 import { WinHelper } from "./win/helper";
 import { dataDir, loadSettings, savePhoneSettings, type PhoneSettings } from "./config";
 import { loadLayout, saveLayout, type Layout } from "./layout";
@@ -51,11 +53,16 @@ const asks = createAsks((list) => server.publish("all", JSON.stringify({ type: "
 const helper = new WinHelper();
 const spotify = createSpotify(settings.port);
 await spotify.loaded;
+const opgg = createOpgg(spanish);
+const lol = createLol(async () => {
+  const byId = new Map((await opgg.champions()).map((c) => [c.id, c.key]));
+  return (id) => byId.get(id) ?? "";
+});
 const steam = createSteam();
 await steam.loaded;
 const discord = createDiscord(settings.port, () => server.publish("all", JSON.stringify({ type: "discord", discord: discord.state() })));
 await discord.loaded;
-const { live, start: startLive } = createLive(helper, settings.weather, spotify, steam);
+const { live, start: startLive } = createLive(helper, settings.weather, spotify, steam, lol);
 const server = startServer({
   port: settings.port,
   webDir: join(import.meta.dir, "../../dist/web"),
@@ -83,6 +90,7 @@ const server = startServer({
   spotify,
   discord,
   steam,
+  opgg,
   claude: { asks, hookToken, chat: live.chat },
   phones: createAwayLock(() => live.lock(), () => phoneSettings.lockAfter * 1000),
 });

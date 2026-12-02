@@ -7,6 +7,7 @@ import { createSensors, type Gpu } from "./sensors";
 import { createSpeedTest, type SpeedState } from "./speedtest";
 import type { Spotify, SpotifyAction, SpotifyState } from "./spotify";
 import type { Steam, SteamState } from "./steam";
+import type { Lol, LolState } from "./lol";
 import { HISTORY, INTERNET_HOST, statsFrom, wifiFrom, type NetState, type Wifi } from "./net";
 import { createWeather, type Weather } from "./weather";
 import type { WinHelper } from "./win/helper";
@@ -61,6 +62,8 @@ export interface LiveState {
   storage: Storage | null;
   /** latency to the router and the internet, and the Wi-Fi; null until the first pings */
   network: NetState | null;
+  /** champion select or a match in progress; null otherwise */
+  lol: LolState | null;
 }
 export interface Drive {
   /** "C:" */
@@ -149,7 +152,7 @@ async function readWifi(): Promise<Wifi | null> {
 
 const apps = (keys: unknown) => [...new Set((Array.isArray(keys) ? keys : []).map((k) => consentApp(String(k))))];
 
-export function createLive(helper: WinHelper, place: Place, spotify: Spotify, steam: Steam) {
+export function createLive(helper: WinHelper, place: Place, spotify: Spotify, steam: Steam, lol: Lol) {
   let current: LiveState | null = null;
   let art: { type: string; bytes: Uint8Array<ArrayBuffer> } | null = null;
   let artFor = "";
@@ -171,6 +174,7 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify, st
   let storage: Storage | null = null;
   let pings = { router: "", toRouter: [] as (number | null)[], toInternet: [] as (number | null)[] };
   let wifi: Wifi | null = null;
+  let lolState: LolState | null = null;
   const keep = (list: (number | null)[], v: number) => (v === -2 ? list : [...list, v < 0 ? null : v].slice(-HISTORY));
   let spotifyDue = true;
   let spotifyError = "";
@@ -186,6 +190,7 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify, st
       },
       (e) => console.error(`[pings] ${e.message}`),
     );
+    if (tick % 2 === 0) lol.state().then((s) => void (lolState = s)).catch((e) => console.error(`[lol] ${e.message}`));
     if (tick % 7 === 3) readWifi().then((w) => void (wifi = w));
     if (tick % 2 === 1)
       helper.call<RawDisks>("disks").then(
@@ -235,6 +240,7 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify, st
       spotify: spotifyState,
       steam: steamState,
       storage,
+      lol: lolState,
       network: pings.toInternet.length || pings.toRouter.length ? { router: statsFrom(pings.router, pings.toRouter), internet: statsFrom(INTERNET_HOST, pings.toInternet), wifi } : null,
     };
     if (JSON.stringify(next) !== JSON.stringify(current)) {
