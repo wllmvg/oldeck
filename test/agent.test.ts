@@ -3,11 +3,16 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runAction } from "../src/agent/actions";
+import { createAwayLock } from "../src/agent/away";
+import { consentApp } from "../src/agent/calls";
+import type { PhoneSettings } from "../src/agent/config";
 import { hostAllowed } from "../src/agent/guard";
 import { parseCombo } from "../src/agent/keys";
-import { defaultLayout, validateLayout, type Action } from "../src/agent/layout";
+import { defaultLayout, saveLayout, validateLayout, type Action } from "../src/agent/layout";
+import { addKey, minGrid, place, removePage } from "../web/src/edit/ops";
 import { COOKIE, MAX_TRIES, Pairing, readCookie } from "../src/agent/pairing";
-import type { Live } from "../src/agent/live";
+import { systemFrom, type Live } from "../src/agent/live";
+import { cpuTempFrom } from "../src/agent/sensors";
 import { parseVolume, startServer } from "../src/agent/server";
 
 let dir: string;
@@ -120,7 +125,12 @@ describe("server", () => {
     text: async () => {},
     media: async (c) => void asked.push(c),
     volume: async (t, c) => void asked.push([t, c]),
+    speedtest: () => void asked.push("speedtest"),
+    callMute: async (app) => (asked.push(app), discordOpen),
+    lock: async () => {},
   } satisfies Live;
+  let discordOpen = true;
+  let settings: PhoneSettings = { followApp: true, lockAfter: 0 };
   let pairing: Pairing;
   let server: ReturnType<typeof startServer>;
   let base: string;
@@ -135,14 +145,21 @@ describe("server", () => {
       spanish: true,
       lang: "auto",
       run: async (a) => void ran.push(a),
+      saveLayout,
       live,
+      settings: () => settings,
+      setSettings: async (patch) => {
+        settings = { ...settings, ...patch };
+        server.publish("all", JSON.stringify({ type: "settings", settings }));
+      },
     });
     base = `http://localhost:${server.port}`;
   });
   afterAll(() => server.stop(true));
 
   test("an unpaired phone sees nothing", async () => {
-    expect((await fetch(`${base}/api/layout`)).status).toBe(401);
+    // fetch here is loopback, where only the editor's /api/layout skips pairing
+    expect((await fetch(`${base}/api/media/art`)).status).toBe(401);
     expect(await (await fetch(`${base}/api/me`)).json()).toMatchObject({ paired: false, pcName: "test-pc" });
   });
   test("a foreign Host is refused", async () => {
@@ -158,10 +175,14 @@ describe("server", () => {
     expect(layout.pages[0].id).toBe("home");
 
     const ws = new WebSocket(`ws://localhost:${server.port}/ws`, { headers: { cookie } } as any);
-    await new Promise((ok) => (ws.onopen = ok));
+    // the first thing a phone hears is the current settings
+    expect(await new Promise<any>((ok) => (ws.onmessage = (e) => ok(JSON.parse(String(e.data)))))).toEqual({ type: "settings", settings });
     const answer = (msg: object) =>
       new Promise<any>((ok) => {
-        ws.onmessage = (e) => ok(JSON.parse(String(e.data)));
+        ws.onmessage = (e) => {
+          const m = JSON.parse(String(e.data));
+          if (m.type === "result") ok(m);
+        };
         ws.send(JSON.stringify(msg));
       });
     expect(await answer({ type: "press", reqId: 1, itemId: "explorer" })).toEqual({ type: "result", reqId: 1, ok: true });
@@ -171,12 +192,109 @@ describe("server", () => {
     expect(await answer({ type: "media", reqId: 4, command: "format-c" })).toMatchObject({ ok: false, error: "bad-request" });
     expect(await answer({ type: "volume", reqId: 5, target: 42, volume: 0.3 })).toMatchObject({ ok: true });
     expect(await answer({ type: "volume", reqId: 6, target: "all", volume: 0.3 })).toMatchObject({ ok: false, error: "bad-request" });
-    expect(asked).toEqual(["next", [42, { volume: 0.3 }]]);
+    expect(await answer({ type: "speedtest", reqId: 7 })).toMatchObject({ ok: true });
+    expect(await answer({ type: "callmute", reqId: 8, app: "discord" })).toMatchObject({ ok: true });
+    discordOpen = false;
+    expect(await answer({ type: "callmute", reqId: 9, app: "discord" })).toMatchObject({ ok: false, error: "no-call" });
+    expect(await answer({ type: "callmute", reqId: 10, app: "skype" })).toMatchObject({ ok: false, error: "bad-request" });
+    expect(asked).toEqual(["next", [42, { volume: 0.3 }], "speedtest", "discord", "discord"]);
+    expect(await answer({ type: "settings", reqId: 11, settings: { lockAfter: 30 } })).toMatchObject({ ok: true });
+    expect(settings).toEqual({ followApp: true, lockAfter: 30 });
+    expect(await answer({ type: "settings", reqId: 12, settings: { lockAfter: 7 } })).toMatchObject({ ok: false, error: "bad-request" });
     expect((await fetch(`${base}/api/media/art`, { headers: { cookie } })).status).toBe(404);
     ws.close();
   });
+  test("the editor saves only valid layouts, and only from this site", async () => {
+    // fetch from this process is loopback, which the PC editor uses without pairing
+    const put = (body: unknown, headers: Record<string, string> = {}) =>
+      fetch(`${base}/api/layout`, { method: "PUT", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+    const bad = await put({ version: 1, cols: 99, rows: 3, pages: [] });
+    expect(bad.status).toBe(422);
+    expect((await bad.json()).errors[0]).toContain("cols");
+    expect((await put(defaultLayout(false), { origin: "http://evil.example" })).status).toBe(403);
+    expect((await put(defaultLayout(false))).status).toBe(200);
+    expect((await Bun.file(join(dir, "layout.json")).json()).pages[0].name).toBe("Home");
+  });
   test("/pair is for the computer only", async () => {
     // fetch from this process is loopback, so the page renders and carries the PIN
-    expect(await (await fetch(`${base}/pair`)).text()).toContain(pairing.pin);
+    const page = await (await fetch(`${base}/pair`)).text();
+    expect(page).toContain(pairing.pin);
+    expect(page).toContain("se conectó ahora mismo"); // the phone paired in the test above
+  });
+});
+
+describe("editor ops", () => {
+  const l = defaultLayout(true);
+  const web = l.pages.findIndex((p) => p.id === "web");
+  test("moves only into free cells inside the grid", () => {
+    expect(place(l, 0, "claude", { col: 1, row: 1, w: 1, h: 1 })).toBeNull(); // the clock is there
+    expect(place(l, 0, "claude", { col: 9, row: 1, w: 1, h: 1 })).toBeNull();
+    const moved = place(l, web, "github", { col: 5, row: 2, w: 2, h: 1 })!;
+    expect(moved.pages[web]!.items.find((i) => i.id === "github")).toMatchObject({ col: 5, row: 2, w: 2 });
+    const dragged = place(l, web, "gmail", { col: 6, row: 3, w: 1, h: 1, ok: true } as any)!; // the drag ghost carries extra fields
+    expect(dragged.pages[web]!.items.find((i) => i.id === "gmail")).not.toHaveProperty("ok");
+    expect(validateLayout(moved)).toEqual([]);
+  });
+  test("adds keys with fresh ids and keeps the grid big enough", () => {
+    const r = addKey(l, web, 8, 3, "Nueva")!;
+    expect(r.id).toBe("key-1");
+    expect(validateLayout(r.layout)).toEqual([]);
+    expect(addKey(l, 0, 1, 1, "x")).toBeNull();
+    expect(minGrid(l)).toEqual({ cols: 8, rows: 3 });
+    expect(removePage({ ...l, pages: [l.pages[0]!] }, 0).pages).toHaveLength(1); // never removes the last page
+  });
+});
+
+describe("context and security", () => {
+  test("locks only after the last phone has been gone long enough", async () => {
+    let locks = 0;
+    const away = createAwayLock(async () => void locks++, () => 30);
+    away.connected();
+    away.connected();
+    away.disconnected();
+    await Bun.sleep(50);
+    expect(locks).toBe(0); // one phone still there
+    away.disconnected();
+    away.connected(); // came back in time
+    await Bun.sleep(50);
+    expect(locks).toBe(0);
+    away.disconnected();
+    await Bun.sleep(50);
+    expect(locks).toBe(1);
+    const never = createAwayLock(async () => void locks++, () => 0);
+    never.connected();
+    never.disconnected();
+    await Bun.sleep(10);
+    expect(locks).toBe(1);
+  });
+  test("names the apps behind the microphone and camera registry keys", () => {
+    expect(consentApp("C:#Program Files#Zoom#bin#Zoom.exe")).toBe("Zoom");
+    expect(consentApp("MSTeams_8wekyb3d8bbwe")).toBe("MSTeams");
+  });
+  test("page apps must be lowercase process names", () => {
+    const l = defaultLayout(true);
+    l.pages[0]!.apps = ["Code"];
+    expect(validateLayout(l)[0]).toContain("apps");
+    l.pages[0]!.apps = ["code", "windowsterminal"];
+    expect(validateLayout(l)).toEqual([]);
+  });
+});
+
+describe("monitor", () => {
+  test("CPU use and network speed come from two readings", () => {
+    // [idle, kernel (includes idle), user, RAM total, RAM free, uptime ms, rx, tx]
+    const a = [1000, 2000, 500, 16e9, 4e9, 10_000, 1_000, 500];
+    const b = [1600, 3000, 1000, 16e9, 4e9, 12_000, 3_001_000, 1_000_500];
+    expect(systemFrom(null, a)).toMatchObject({ cpu: 0, net: { down: 0, up: 0 } });
+    // busy = 1000 kernel + 500 user, idle 600 → 60 % busy
+    expect(systemFrom(a, b)).toEqual({ cpu: 0.6, ram: { used: 12e9, total: 16e9 }, net: { down: 1_500_000, up: 500_000 }, uptime: 12 });
+  });
+  test("reads the CPU package temperature from LibreHardwareMonitor's tree", () => {
+    const tree = { Text: "Sensor", Children: [{ Text: "mini-ies", Children: [{ Text: "Intel Core 5 210H", Children: [
+      { Text: "Temperatures", Children: [{ Text: "Core #1", Value: "51,0 °C" }, { Text: "CPU Package", Value: "57,5 °C" }] },
+      { Text: "Load", Children: [{ Text: "CPU Total", Value: "12,0 %" }] },
+    ] }] }] };
+    expect(cpuTempFrom(tree)).toBe(57.5);
+    expect(cpuTempFrom({ Text: "Sensor", Children: [] })).toBeNull();
   });
 });

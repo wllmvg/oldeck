@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { useAgent, type PressResult } from "./agent";
 import type { Strings } from "./i18n";
-import { PluginView } from "./PluginView";
+import { EditGrid } from "./edit/EditGrid";
+import { Inspector } from "./edit/Inspector";
+import { useEditor } from "./edit/useEditor";
+import { Sheet, type SheetContent } from "./PluginView";
+import { fullscreenOnTouch, RotateGate } from "./Orientation";
+import { Settings } from "./Settings";
 import { Tile } from "./Tile";
-import type { Ctx } from "./widgets";
+import { Full, type Ctx } from "./widgets";
 import type { Item, Layout } from "./types";
 
 const SNAP = "transform 260ms cubic-bezier(.22,1,.36,1)";
@@ -12,7 +17,8 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
   const [layout, setLayout] = useState<Layout | null>(null);
   const [page, setPage] = useState(0);
   const [plugin, setPlugin] = useState<Item | null>(null);
-  const [toast, setToast] = useState("");
+  const [showSettings, setShowSettings] = useState(false);
+  const [toast, setToast] = useState({ msg: "", ok: false });
   const track = useRef<HTMLDivElement>(null);
   const drag = useRef({ x: 0, dx: 0, t: 0, active: false, moved: false });
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -25,9 +31,17 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
   useEffect(() => {
     loadLayout();
   }, [loadLayout]);
-  const { online, live, send } = useAgent(loadLayout, onUnpaired);
+  const { online, live, settings, send } = useAgent(loadLayout, onUnpaired);
 
-  const count = layout?.pages.length ?? 1;
+  const say = (msg: string, ok = false) => {
+    setToast({ msg, ok });
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast({ msg: "", ok: false }), 4000);
+  };
+  const ed = useEditor(t, say);
+  const shownLayout = ed.draft ?? layout; // while editing, the phone shows the draft
+
+  const count = shownLayout?.pages.length ?? 1;
   const show = (i: number, animate = true) => {
     const next = Math.max(0, Math.min(count - 1, i));
     if (track.current) {
@@ -36,20 +50,22 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
     }
     setPage(next);
   };
+  // the app in front on the PC brings up its page, once per switch, so the user can still swipe away
+  const front = live?.foreground?.toLowerCase();
+  useEffect(() => {
+    if (!front || !settings?.followApp || ed.draft || plugin || showSettings) return;
+    const i = shownLayout?.pages.findIndex((p) => p.apps?.includes(front)) ?? -1;
+    if (i >= 0 && i !== page) show(i);
+  }, [front]);
   // a layout edit can remove the page being shown
   useEffect(() => {
     if (page > count - 1) show(count - 1, false);
   }, [count]);
 
-  const say = (msg: string) => {
-    setToast(msg);
-    clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(""), 4000);
-  };
   const request = async (msg: object, what: string): Promise<PressResult> => {
     const r = await send(msg);
     if (!r.ok) {
-      const known: Record<string, string> = { "no-action": t.noAction, timeout: t.timeout, offline: t.offline };
+      const known: Record<string, string> = { "no-action": t.noAction, timeout: t.timeout, offline: t.offline, "no-call": t.noCall };
       say(known[r.error ?? ""] ?? `${t.failed}: ${what}. ${r.error ?? ""}`);
     }
     return r;
@@ -81,7 +97,11 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setPlugin(null);
+      if (e.key === "Escape") {
+        setPlugin(null);
+        setShowSettings(false);
+        ed.select(null);
+      }
       else if (!plugin && e.key === "ArrowRight") show(page + 1);
       else if (!plugin && e.key === "ArrowLeft") show(page - 1);
     };
@@ -89,16 +109,64 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
     return () => removeEventListener("keydown", key);
   });
 
-  if (!layout) return <p className="center">{t.loading}</p>;
+  const save = async () => {
+    const saved = ed.draft;
+    if (await ed.save()) {
+      setLayout(saved);
+      ed.end();
+    }
+  };
+  const sheet: SheetContent | null = plugin
+    ? { title: plugin.label, icon: plugin.icon, body: <Full item={plugin} ctx={ctx} /> }
+    : ed.item
+      ? {
+          title: `${t.editItem}: ${ed.item.label}`,
+          icon: "pencil",
+          body: (
+            <Inspector
+              item={ed.item}
+              t={t}
+              onChange={(patch) => ed.update(ed.item!.id, patch)}
+              onResize={(w, h) => ed.place(ed.item!.id, { col: ed.item!.col, row: ed.item!.row, w, h })}
+              onDelete={() => ed.remove(ed.item!.id)}
+            />
+          ),
+        }
+      : showSettings
+        ? { title: t.settings, icon: "settings", body: <Settings t={t} settings={settings} send={ctx.send} /> }
+        : null;
+
+  if (!layout || !shownLayout) return <p className="center">{t.loading}</p>;
   return (
-    <div className="deck">
+    <div className="deck" onPointerDown={fullscreenOnTouch}>
+      <RotateGate t={t} />
       <header className="status">
         <span className={`conn ${online ? "on" : ""}`} aria-hidden="true" />
         <b>{pcName}</b>
         {!online && <span className="offline">{t.offline}</span>}
-        <span className="pname">{layout.pages[page]?.name}</span>
+        <span className="pname">{shownLayout.pages[page]?.name}</span>
+        {ed.draft ? (
+          <>
+            <button className="sbtn" onClick={() => (!ed.dirty || confirm(t.discardAsk)) && ed.end()}>
+              {t.cancel}
+            </button>
+            <button className="sbtn primary" onClick={save}>
+              <i className="ti ti-check" aria-hidden="true" />
+              {t.save}
+            </button>
+          </>
+        ) : (
+          <>
+            <button className="sbtn" onClick={() => ed.begin(layout)}>
+              <i className="ti ti-pencil" aria-hidden="true" />
+              {t.edit}
+            </button>
+            <button className="sbtn" aria-label={t.settings} onClick={() => setShowSettings(true)}>
+              <i className="ti ti-settings" aria-hidden="true" />
+            </button>
+          </>
+        )}
       </header>
-      <p className="rotate">{t.rotate}</p>
       <div
         className="viewport"
         onPointerDown={down}
@@ -115,17 +183,19 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
         }}
       >
         <div className="track" ref={track}>
-          {layout.pages.map((p, i) => (
+          {shownLayout.pages.map((p, i) => (
             <section
               key={p.id}
               className="page"
               aria-label={p.name}
               inert={i !== page}
-              style={{ gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${layout.rows}, minmax(0, 1fr))` }}
+              style={{ gridTemplateColumns: `repeat(${shownLayout.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${shownLayout.rows}, minmax(0, 1fr))` }}
             >
-              {p.items.map((item) => (
-                <Tile key={item.id} item={item} ctx={ctx} onPress={onPress} onOpen={setPlugin} />
-              ))}
+              {ed.draft ? (
+                <EditGrid layout={ed.draft} page={i} selected={ed.selected} t={t} onSelect={ed.select} onPlace={ed.place} onAdd={(c, r) => ed.add(i, c, r)} />
+              ) : (
+                p.items.map((item) => <Tile key={item.id} item={item} ctx={ctx} onPress={onPress} onOpen={setPlugin} />)
+              )}
             </section>
           ))}
         </div>
@@ -135,6 +205,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
           className="home"
           onClick={() => {
             setPlugin(null);
+            ed.select(null);
             show(0);
           }}
         >
@@ -142,17 +213,25 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
           {t.home}
         </button>
         <div className="dots" aria-label={t.pages}>
-          {layout.pages.map((p, i) => (
+          {shownLayout.pages.map((p, i) => (
             <button key={p.id} className={i === page ? "on" : ""} aria-label={`${t.goTo} ${p.name}`} aria-current={i === page ? "page" : undefined} onClick={() => show(i)}>
               <span />
             </button>
           ))}
         </div>
-        <p className="toast" role="status" aria-live="polite">
-          {toast}
+        <p className={`toast ${toast.ok ? "ok" : ""}`} role="status" aria-live="polite">
+          {toast.msg}
         </p>
       </nav>
-      <PluginView item={plugin} ctx={ctx} onClose={() => setPlugin(null)} />
+      <Sheet
+        content={sheet}
+        back={t.back}
+        onClose={() => {
+          setPlugin(null);
+          setShowSettings(false);
+          ed.select(null);
+        }}
+      />
     </div>
   );
 }

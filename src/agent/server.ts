@@ -1,5 +1,7 @@
 import { join, normalize, sep } from "node:path";
 import QRCode from "qrcode";
+import { isCallApp } from "./calls";
+import { phoneSettingsProblem, type PhoneSettings } from "./config";
 import { hostAllowed, isLoopback, lanAddresses } from "./guard";
 import { MEDIA_COMMANDS } from "./keys";
 import { findItem, type Action, type Layout } from "./layout";
@@ -15,8 +17,19 @@ export interface AgentOptions {
   spanish: boolean;
   lang: string;
   run: (a: Action) => Promise<void>;
+  /** Validates and stores a layout from an editor; returns the problems, empty when saved. */
+  saveLayout: (l: unknown) => Promise<string[]>;
   live?: Live;
+  settings: () => PhoneSettings;
+  /** stores a validated change and tells every phone */
+  setSettings: (patch: Partial<PhoneSettings>) => Promise<void>;
+  /** a phone (not the PC's own browser) opened or closed its connection */
+  phones?: { connected(): void; disconnected(): void };
 }
+
+const MAX_LAYOUT_BYTES = 1_000_000;
+const RECENT_MIN = 10;
+const esc = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Turns an untrusted phone message into a volume change, or null. */
 export function parseVolume(msg: any): { target: VolumeTarget; change: VolumeChange } | null {
@@ -41,7 +54,7 @@ const text = (body: string, status: number) => new Response(body, { status, head
 export const phoneUrl = (port: number) => `http://${lanAddresses()[0] ?? "localhost"}:${port}`;
 
 export function startServer(o: AgentOptions) {
-  return Bun.serve<{ deviceId: string }>({
+  return Bun.serve<{ deviceId: string; local: boolean }>({
     port: o.port,
     hostname: "0.0.0.0",
     async fetch(req, server) {
@@ -62,15 +75,29 @@ export function startServer(o: AgentOptions) {
         return json({ ok: true }, 200, { "set-cookie": `${COOKIE}=${token}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict` });
       }
       if (path === "/api/me") return json({ paired: !!device, pcName: o.pcName, lang: o.lang });
+      // the editor runs on the PC itself, which can read the PIN anyway, so loopback needs no pairing there
+      const local = isLoopback(server.requestIP(req)?.address);
+      if (path === "/edit" && !local) return text("forbidden: open the editor on the computer", 403);
+      if (path === "/api/layout" && (device || local)) {
+        if (req.method === "GET") return json(o.getLayout());
+        if (req.method !== "PUT") return json({ error: "method" }, 405);
+        // a page on another site can't send JSON here without a CORS preflight, and the Origin check covers the rest
+        const origin = req.headers.get("origin");
+        if (origin && !hostAllowed(URL.parse(origin)?.host ?? null)) return json({ error: "bad-origin" }, 403);
+        if (!/^application\/json\b/i.test(req.headers.get("content-type") ?? "")) return json({ error: "json only" }, 415);
+        if (Number(req.headers.get("content-length") ?? 0) > MAX_LAYOUT_BYTES) return json({ error: "too-big" }, 413);
+        const body = await req.json().catch(() => null);
+        const errors = await o.saveLayout(body);
+        return errors.length ? json({ error: "invalid", errors }, 422) : json({ ok: true });
+      }
       if (path.startsWith("/api/") || path === "/ws") {
         if (!device) return json({ error: "not-paired" }, 401);
-        if (path === "/api/layout") return json(o.getLayout());
         if (path === "/api/media/art") {
           const art = o.live?.art();
           // the URL carries a version, so a cover can be cached for good
           return art ? new Response(art.bytes, { headers: { "content-type": art.type, "cache-control": "private, max-age=86400" } }) : json({ error: "no-art" }, 404);
         }
-        if (path === "/ws") return server.upgrade(req, { data: { deviceId: device.id } }) ? undefined : text("websocket expected", 400);
+        if (path === "/ws") return server.upgrade(req, { data: { deviceId: device.id, local } }) ? undefined : text("websocket expected", 400);
         return json({ error: "not-found" }, 404);
       }
       return serveStatic(o.webDir, path);
@@ -78,9 +105,14 @@ export function startServer(o: AgentOptions) {
     websocket: {
       open(ws) {
         ws.subscribe("all");
+        if (!ws.data.local) o.phones?.connected();
+        ws.send(JSON.stringify({ type: "settings", settings: o.settings() }));
         const state = o.live?.state();
         if (state) ws.send(JSON.stringify({ type: "state", state }));
         o.live?.refresh();
+      },
+      close(ws) {
+        if (!ws.data.local) o.phones?.disconnected();
       },
       async message(ws, raw) {
         let msg: any;
@@ -113,6 +145,21 @@ export function startServer(o: AgentOptions) {
             if (!o.live || !v) return reply(false, "bad-request");
             return attempt(() => o.live!.volume(v.target, v.change));
           }
+          case "speedtest":
+            // runs for several seconds; progress goes out with the live state
+            if (!o.live) return reply(false, "bad-request");
+            o.live.speedtest();
+            return reply(true);
+          case "callmute":
+            if (!o.live || !isCallApp(msg.app)) return reply(false, "bad-request");
+            return attempt(async () => {
+              if (!(await o.live!.callMute(msg.app))) throw new Error("no-call");
+            });
+          case "settings": {
+            const patch = { followApp: msg.settings?.followApp, lockAfter: msg.settings?.lockAfter };
+            if (phoneSettingsProblem(patch)) return reply(false, "bad-request");
+            return attempt(() => o.setSettings(JSON.parse(JSON.stringify(patch))));
+          }
         }
       },
     },
@@ -140,13 +187,19 @@ async function pairPage(o: AgentOptions): Promise<string> {
   const url = phoneUrl(o.port);
   const qr = await QRCode.toString(`${url}/?pin=${o.pairing.pin}`, { type: "svg", margin: 1, color: { dark: "#000000", light: "#ffffff" } });
   const s = (es: string, en: string) => (o.spanish ? es : en);
+  // the page reloads every 5 s, so a phone that just paired shows up here
+  const last = o.pairing.last;
+  const mins = last ? Math.floor((Date.now() - Date.parse(last.createdAt)) / 60_000) : Infinity;
+  const ago = mins < 1 ? s("ahora mismo", "just now") : s(`hace ${mins} min`, `${mins} min ago`);
+  const done = mins < RECENT_MIN ? `<p class="done"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg> ${esc(last!.name)} ${s("se conectó", "paired")} ${ago}. ${s("Ya puedes usar el panel en el teléfono.", "You can use the panel on the phone now.")}</p>` : "";
   return `<!doctype html><html lang="${o.spanish ? "es" : "en"}"><head><meta charset="utf-8"><meta http-equiv="refresh" content="5">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>oldeck · ${s("Conectar teléfono", "Pair a phone")}</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#000;color:#EDEDED;font:16px/1.5 system-ui,sans-serif}
 main{display:flex;gap:40px;align-items:center;padding:32px}.qr{width:240px;border-radius:16px;overflow:hidden;background:#fff}
 h1{font-size:24px;font-weight:600;margin:0 0 8px}p{margin:0 0 16px;color:#9A9A9A;max-width:32ch}
-.pin{font-size:44px;font-weight:600;letter-spacing:.12em;font-variant-numeric:tabular-nums;color:#EDEDED}code{color:#EDEDED}</style></head>
-<body><main><div class="qr">${qr}</div><div><h1>${s("Conecta tu teléfono", "Pair your phone")}</h1>
+.done{display:flex;align-items:center;gap:6px;color:#34D399;font-weight:500}.here{display:inline-block;margin-top:8px;padding:10px 16px;border-radius:10px;background:#22D3EE;color:#000;font-weight:500;text-decoration:none}.pin{font-size:44px;font-weight:600;letter-spacing:.12em;font-variant-numeric:tabular-nums;color:#EDEDED}code{color:#EDEDED}</style></head>
+<body><main><div class="qr">${qr}</div><div>${done}<h1>${s("Conecta tu teléfono", "Pair your phone")}</h1>
 <p>${s("Escanea el código con la cámara del teléfono, o abre", "Scan the code with the phone's camera, or open")} <code>${url}</code> ${s("y escribe este PIN:", "and type this PIN:")}</p>
-<div class="pin">${o.pairing.pin}</div><p>${s("El teléfono debe estar en el mismo Wi‑Fi. El PIN cambia después de cada conexión.", "The phone must be on the same Wi‑Fi. The PIN changes after every pairing.")}</p></div></main></body></html>`;
+<div class="pin">${o.pairing.pin}</div><p>${s("El teléfono debe estar en el mismo Wi‑Fi. El PIN cambia después de cada conexión.", "The phone must be on the same Wi‑Fi. The PIN changes after every pairing.")}</p>
+<a class="here" href="/?pin=${o.pairing.pin}">${s("Usar el panel en este PC", "Use the panel on this PC")}</a></div></main></body></html>`;
 }

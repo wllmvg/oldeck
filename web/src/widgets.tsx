@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { PressResult } from "./agent";
 import type { Strings } from "./i18n";
+import { OnAirFull, OnAirGlance } from "./onair";
+import { SpeedFull, SpeedGlance, SystemFull, SystemGlance, WeatherFull, WeatherGlance } from "./monitor";
 import type { Item, LiveState, MediaInfo } from "./types";
 
 /** What every widget gets: texts, the PC's live state and a way to ask the PC for something. */
@@ -20,7 +22,7 @@ function useNow(ms: number) {
   return now;
 }
 
-const Title = ({ item }: { item: Item }) => (
+export const Title = ({ item }: { item: Item }) => (
   <span className="w-title">
     <i className={`ti ti-${item.icon}`} aria-hidden="true" />
     {item.label}
@@ -31,6 +33,10 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 /** The quick view shown on the grid. */
 export function Glance({ item, ctx }: { item: Item; ctx: Ctx }) {
   if (item.widget === "clock") return <ClockGlance item={item} locale={ctx.locale} />;
+  if (item.widget === "system") return <SystemGlance item={item} ctx={ctx} />;
+  if (item.widget === "weather") return <WeatherGlance item={item} ctx={ctx} />;
+  if (item.widget === "speedtest") return <SpeedGlance item={item} ctx={ctx} />;
+  if (item.widget === "onair") return <OnAirGlance item={item} ctx={ctx} />;
   if (item.widget === "nowplaying") {
     const m = ctx.live?.media;
     return (
@@ -74,6 +80,10 @@ function ClockGlance({ item, locale }: { item: Item; locale: string }) {
 /** The full plugin view, opened by tapping the widget. */
 export function Full({ item, ctx }: { item: Item; ctx: Ctx }) {
   if (item.widget === "clock") return <ClockFull locale={ctx.locale} />;
+  if (item.widget === "system") return <SystemFull ctx={ctx} />;
+  if (item.widget === "weather") return <WeatherFull ctx={ctx} />;
+  if (item.widget === "speedtest") return <SpeedFull ctx={ctx} />;
+  if (item.widget === "onair") return <OnAirFull ctx={ctx} />;
   if (item.widget === "nowplaying") {
     const m = ctx.live?.media;
     return (

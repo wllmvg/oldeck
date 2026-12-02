@@ -1,0 +1,331 @@
+import { useEffect, useState } from "react";
+import type { Strings } from "./i18n";
+import type { Item, LiveState } from "./types";
+import type { Ctx } from "./widgets";
+
+type System = NonNullable<LiveState["system"]>;
+type Weather = NonNullable<LiveState["weather"]>;
+type Speed = LiveState["speed"];
+
+const num = (locale: string, v: number, digits = 0) => v.toLocaleString(locale, { maximumFractionDigits: digits, minimumFractionDigits: digits });
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+const gb = (locale: string, bytes: number) => num(locale, bytes / 1024 ** 3, 1);
+/** bytes per second → "1,2 MB/s" */
+function rate(locale: string, b: number) {
+  if (b >= 1024 ** 2) return `${num(locale, b / 1024 ** 2, 1)} MB/s`;
+  if (b >= 1024) return `${num(locale, b / 1024, 0)} KB/s`;
+  return `${num(locale, b, 0)} B/s`;
+}
+const mbps = (locale: string, bits: number) => num(locale, bits / 1e6, bits < 1e7 ? 1 : 0);
+function uptime(s: number) {
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
+}
+/** The hottest PC reading available, for the weather comparison. */
+const pcTemp = (s: System | null | undefined) => s?.cpuTemp ?? s?.gpu?.temp ?? null;
+
+/** WMO code → icon and text key. */
+function sky(code: number, day: boolean): { icon: string; key: keyof Strings["weatherCodes"] } {
+  if (code === 0) return { icon: day ? "sun" : "moon", key: "clear" };
+  if (code <= 2) return { icon: day ? "cloud-sun" : "cloud-moon", key: "partly" };
+  if (code === 3) return { icon: "cloud", key: "cloudy" };
+  if (code <= 48) return { icon: "mist", key: "fog" };
+  if (code <= 57) return { icon: "cloud-rain", key: "drizzle" };
+  if (code <= 67) return { icon: "cloud-rain", key: "rain" };
+  if (code <= 77 || code === 85 || code === 86) return { icon: "snowflake", key: "snow" };
+  if (code <= 82) return { icon: "cloud-rain", key: "showers" };
+  return { icon: "cloud-storm", key: "storm" };
+}
+
+const Title = ({ item }: { item: Item }) => (
+  <span className="w-title">
+    <i className={`ti ti-${item.icon}`} aria-hidden="true" />
+    {item.label}
+  </span>
+);
+
+function Meter({ label, value, text }: { label: string; value: number; text: string }) {
+  return (
+    <div className="meter">
+      <span className="meter-label">{label}</span>
+      <span className="meter-bar" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value * 100)}>
+        <span style={{ width: pct(Math.min(1, value)) }} data-hot={value >= 0.85 ? "" : undefined} />
+      </span>
+      <span className="meter-text">{text}</span>
+    </div>
+  );
+}
+
+// ---------- system ----------
+
+export function SystemGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
+  const s = ctx.live?.system;
+  const { t, locale } = ctx;
+  return (
+    <>
+      <Title item={item} />
+      {s ? (
+        <div className="sys-glance">
+          <span className="sys-big">
+            <span>
+              <span className="w-value">{pct(s.cpu)}</span>
+              <small>{t.cpu}</small>
+            </span>
+            {pcTemp(s) !== null && (
+              <span>
+                <span className="w-value">{num(locale, pcTemp(s)!)}°</span>
+                <small>{s.cpuTemp !== null ? t.cpu : t.gpu}</small>
+              </span>
+            )}
+          </span>
+          <Meter label={t.ram} value={s.ram.used / s.ram.total} text={`${gb(locale, s.ram.used)} GB`} />
+          {s.gpu && <Meter label={t.gpu} value={s.gpu.load / 100} text={`${s.gpu.load}%`} />}
+          <span className="w-sub net">
+            <i className="ti ti-arrow-down" aria-label={t.download} /> {rate(locale, s.net.down)}
+            <i className="ti ti-arrow-up" aria-label={t.upload} /> {rate(locale, s.net.up)}
+          </span>
+        </div>
+      ) : (
+        <span className="w-sub">{t.loading}</span>
+      )}
+    </>
+  );
+}
+
+const HISTORY = 60;
+/** Keeps the last readings of a value while the view is open, for a small chart. */
+function useHistory(value: number | undefined) {
+  const [list, setList] = useState<number[]>([]);
+  useEffect(() => {
+    if (value !== undefined) setList((l) => [...l.slice(-(HISTORY - 1)), value]);
+  }, [value]);
+  return list;
+}
+
+function Spark({ values, label }: { values: number[]; label: string }) {
+  const max = Math.max(1, ...values);
+  const points = values.map((v, i) => `${(i / (HISTORY - 1)) * 100},${30 - (v / max) * 28}`).join(" ");
+  return (
+    <svg className="spark" viewBox="0 0 100 30" preserveAspectRatio="none" role="img" aria-label={label}>
+      {values.length > 1 && <polyline points={points} />}
+    </svg>
+  );
+}
+
+export function SystemFull({ ctx }: { ctx: Ctx }) {
+  const s = ctx.live?.system;
+  const { t, locale } = ctx;
+  const down = useHistory(s?.net.down);
+  const up = useHistory(s?.net.up);
+  const cpu = useHistory(s?.cpu);
+  if (!s) return <p className="center">{t.loading}</p>;
+  return (
+    <div className="sys-full">
+      <section>
+        <Meter label={t.cpu} value={s.cpu} text={pct(s.cpu)} />
+        <Spark values={cpu} label={`${t.cpu} ${pct(s.cpu)}`} />
+        <Meter label={t.ram} value={s.ram.used / s.ram.total} text={`${gb(locale, s.ram.used)} / ${gb(locale, s.ram.total)} GB`} />
+        {s.gpu && <Meter label={t.gpu} value={s.gpu.load / 100} text={`${s.gpu.load}%`} />}
+        <p className="w-sub">
+          {t.uptime} {uptime(s.uptime)}
+        </p>
+      </section>
+      <section>
+        <h2>{t.network}</h2>
+        <div className="net-row">
+          <span>
+            <i className="ti ti-arrow-down" aria-hidden="true" /> {t.download}
+          </span>
+          <b>{rate(locale, s.net.down)}</b>
+        </div>
+        <Spark values={down} label={`${t.download} ${rate(locale, s.net.down)}`} />
+        <div className="net-row">
+          <span>
+            <i className="ti ti-arrow-up" aria-hidden="true" /> {t.upload}
+          </span>
+          <b>{rate(locale, s.net.up)}</b>
+        </div>
+        <Spark values={up} label={`${t.upload} ${rate(locale, s.net.up)}`} />
+      </section>
+      <section>
+        <h2>{t.temps}</h2>
+        <div className="temps">
+          <span>
+            {t.cpu} <b>{s.cpuTemp !== null ? `${num(locale, s.cpuTemp)}°` : "—"}</b>
+          </span>
+          <span>
+            {t.gpu} <b>{s.gpu ? `${s.gpu.temp}°` : "—"}</b>
+          </span>
+        </div>
+        {s.cpuTemp === null && <p className="w-sub hint">{t.cpuTempHint}</p>}
+      </section>
+    </div>
+  );
+}
+
+// ---------- weather ----------
+
+export function WeatherGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
+  const w = ctx.live?.weather;
+  const { t, locale } = ctx;
+  if (!w)
+    return (
+      <>
+        <Title item={item} />
+        <span className="w-sub">{t.noWeather}</span>
+      </>
+    );
+  const k = sky(w.code, w.day);
+  return (
+    <>
+      <span className="w-title">
+        <i className="ti ti-map-pin" aria-hidden="true" />
+        {w.place}
+      </span>
+      <span className="wx-now">
+        <i className={`ti ti-${k.icon}`} aria-hidden="true" />
+        <span className="w-value">{num(locale, w.temp)}°</span>
+      </span>
+      <span className="w-sub">
+        {t.weatherCodes[k.key]} · {num(locale, w.min)}° / {num(locale, w.max)}°
+      </span>
+    </>
+  );
+}
+
+export function WeatherFull({ ctx }: { ctx: Ctx }) {
+  const w = ctx.live?.weather;
+  const { t, locale } = ctx;
+  if (!w) return <p className="center">{t.noWeather}</p>;
+  const k = sky(w.code, w.day);
+  const pc = pcTemp(ctx.live?.system);
+  const diff = pc === null ? null : Math.round(pc - w.temp);
+  return (
+    <div className="wx-full">
+      <section className="wx-main">
+        <i className={`ti ti-${k.icon}`} aria-hidden="true" />
+        <span className="wx-temp">{num(locale, w.temp)}°</span>
+        <span className="wx-desc">
+          {t.weatherCodes[k.key]} · {w.place}
+        </span>
+        <dl className="wx-facts">
+          <div>
+            <dt>{t.feels}</dt>
+            <dd>{num(locale, w.feels)}°</dd>
+          </div>
+          <div>
+            <dt>{t.today}</dt>
+            <dd>
+              {num(locale, w.min)}° / {num(locale, w.max)}°
+            </dd>
+          </div>
+          <div>
+            <dt>{t.humidity}</dt>
+            <dd>{w.humidity}%</dd>
+          </div>
+          <div>
+            <dt>{t.wind}</dt>
+            <dd>{num(locale, w.wind)} km/h</dd>
+          </div>
+        </dl>
+      </section>
+      <section className="wx-compare">
+        <div className="vs">
+          <span>
+            <small>{t.outside}</small>
+            <b>{num(locale, w.temp)}°</b>
+          </span>
+          <span className="vs-sep" aria-hidden="true">
+            vs
+          </span>
+          <span>
+            <small>{ctx.live?.system?.cpuTemp != null ? t.cpu : t.gpu}</small>
+            <b>{pc === null ? "—" : `${num(locale, pc)}°`}</b>
+          </span>
+        </div>
+        {diff !== null && <p>{(diff >= 0 ? t.pcWarmer : t.pcCooler).replace("{d}", String(Math.abs(diff)))}</p>}
+      </section>
+    </div>
+  );
+}
+
+// ---------- speed test ----------
+
+const running = (s: Speed) => s.phase === "ping" || s.phase === "down" || s.phase === "up";
+
+function SpeedNumbers({ s, locale, t }: { s: Speed; locale: string; t: Strings }) {
+  return (
+    <dl className="speed-nums">
+      <div>
+        <dt>
+          <i className="ti ti-arrow-down" aria-hidden="true" /> {t.download}
+        </dt>
+        <dd>{s.down !== undefined ? mbps(locale, s.down) : "—"}</dd>
+      </div>
+      <div>
+        <dt>
+          <i className="ti ti-arrow-up" aria-hidden="true" /> {t.upload}
+        </dt>
+        <dd>{s.up !== undefined ? mbps(locale, s.up) : "—"}</dd>
+      </div>
+      <div>
+        <dt>{t.ping}</dt>
+        <dd>{s.ping !== undefined ? `${s.ping}` : "—"}</dd>
+      </div>
+    </dl>
+  );
+}
+
+function Status({ s, t }: { s: Speed; t: Strings }) {
+  if (running(s)) return <>{t.testing[s.phase as keyof Strings["testing"]]}</>;
+  if (s.phase === "error") return <>{`${t.testFailed}: ${s.error ?? ""}`}</>;
+  return null;
+}
+
+export function SpeedGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
+  const s = ctx.live?.speed ?? { phase: "idle" as const };
+  const { t, locale } = ctx;
+  const busy = running(s);
+  return (
+    <>
+      <Title item={item} />
+      {s.down !== undefined || busy ? (
+        <span className="speed-line">
+          <b>{s.down !== undefined ? mbps(locale, s.down) : "…"}</b> / {s.up !== undefined ? mbps(locale, s.up) : "…"} Mbps
+        </span>
+      ) : (
+        <span className="w-sub">{s.phase === "error" ? t.testFailed : t.neverTested}</span>
+      )}
+      <span className="speed-foot">
+        <span className="w-sub" aria-live="polite">
+          <Status s={s} t={t} />
+        </span>
+        <button className="ctl" aria-label={t.runTest} disabled={busy} onClick={() => ctx.send({ type: "speedtest" })}>
+          <i className={`ti ti-${busy ? "loader-2 spin" : "player-play"}`} aria-hidden="true" />
+        </button>
+      </span>
+    </>
+  );
+}
+
+export function SpeedFull({ ctx }: { ctx: Ctx }) {
+  const s = ctx.live?.speed ?? { phase: "idle" as const };
+  const { t, locale } = ctx;
+  const busy = running(s);
+  return (
+    <div className="speed-full">
+      <SpeedNumbers s={s} locale={locale} t={t} />
+      <p className="w-sub">Mbps · ms</p>
+      <button className="btn primary big" disabled={busy} onClick={() => ctx.send({ type: "speedtest" })}>
+        <i className={`ti ti-${busy ? "loader-2 spin" : "gauge"}`} aria-hidden="true" />
+        {busy ? <Status s={s} t={t} /> : s.at ? t.runAgain : t.runTest}
+      </button>
+      <p className="w-sub" aria-live="polite">
+        {s.phase === "error" ? <Status s={s} t={t} /> : s.at ? `${t.lastTest}: ${new Date(s.at).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}` : null}
+      </p>
+      <p className="w-sub hint">{t.speedNote}</p>
+    </div>
+  );
+}

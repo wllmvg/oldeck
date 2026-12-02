@@ -51,6 +51,11 @@ export class Pairing {
     return token;
   }
 
+  /** The most recently paired device, for the confirmation on the pairing page. */
+  get last(): Device | undefined {
+    return this.devices.at(-1);
+  }
+
   find(token: string | undefined): Device | undefined {
     if (!token) return undefined;
     const h = sha(token);

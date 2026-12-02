@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import "@tabler/icons-webfont/dist/tabler-icons.min.css";
 import "./styles.css";
 import { Deck } from "./Deck";
+import { Editor } from "./edit/Editor";
 import { strings } from "./i18n";
 import { Pair } from "./Pair";
 import type { Me } from "./types";
@@ -29,6 +30,8 @@ function App() {
 
   if (netError) return <p className="center">{t.netError}</p>;
   if (!me) return <p className="center">{t.loading}</p>;
+  // the editor needs no pairing: the agent only serves it to the PC itself
+  if (location.pathname === "/edit") return <Editor t={t} pcName={me.pcName} />;
   if (!me.paired) return <Pair t={t} onDone={load} />;
   return <Deck t={t} locale={locale} pcName={me.pcName} onUnpaired={load} />;
 }

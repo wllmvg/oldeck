@@ -10,7 +10,12 @@ Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using Microsoft.Win32;
 
 namespace Oldeck {
   [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumerator {}
@@ -223,6 +228,137 @@ namespace Oldeck {
       Send(l);
     }
   }
+
+  // Windows and focus: the app in front, sending a shortcut to a call app, locking the session.
+  public static class Win {
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int max);
+    delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+    [DllImport("user32.dll")] static extern bool LockWorkStation();
+
+    static string ProcName(uint pid) {
+      try { return Process.GetProcessById((int)pid).ProcessName; } catch { return null; }
+    }
+
+    /// <summary>Process name of the window in front ("Code", "chrome"), or null.</summary>
+    public static string Foreground() {
+      uint pid;
+      GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+      return pid == 0 ? null : ProcName(pid);
+    }
+
+    static void Activate(IntPtr h) {
+      if (IsIconic(h)) ShowWindow(h, 9);
+      uint pid;
+      uint front = GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+      uint me = GetCurrentThreadId();
+      // Windows only lets the process that owns the input take focus; joining its input queue makes us count
+      bool attached = front != me && AttachThreadInput(me, front, true);
+      SetForegroundWindow(h);
+      if (attached) AttachThreadInput(me, front, false);
+    }
+
+    static IntPtr Find(string[] procs, string prefer, bool strict) {
+      IntPtr best = IntPtr.Zero, any = IntPtr.Zero;
+      Regex re = new Regex(prefer, RegexOptions.IgnoreCase);
+      HashSet<string> names = new HashSet<string>(procs, StringComparer.OrdinalIgnoreCase);
+      EnumWindows(delegate (IntPtr h, IntPtr l) {
+        if (!IsWindowVisible(h)) return true;
+        StringBuilder sb = new StringBuilder(512);
+        if (GetWindowText(h, sb, 512) == 0) return true;
+        uint pid;
+        GetWindowThreadProcessId(h, out pid);
+        string name = ProcName(pid);
+        if (name == null || !names.Contains(name)) return true;
+        if (re.IsMatch(sb.ToString())) { best = h; return false; }
+        if (any == IntPtr.Zero) any = h;
+        return true;
+      }, IntPtr.Zero);
+      return best != IntPtr.Zero ? best : strict ? IntPtr.Zero : any;
+    }
+
+    /// <summary>Brings a window of one of procs forward (titles matching prefer first; only those when strict), presses the keys, then gives focus back. False when there is no such window.</summary>
+    public static bool SendTo(string[] procs, string prefer, bool strict, int[] vks) {
+      IntPtr h = Find(procs, prefer, strict);
+      if (h == IntPtr.Zero) return false;
+      IntPtr prev = GetForegroundWindow();
+      Activate(h);
+      Thread.Sleep(150);
+      Input.Combo(vks);
+      Thread.Sleep(150);
+      if (prev != IntPtr.Zero && prev != h) Activate(prev);
+      return true;
+    }
+
+    public static void Lock() {
+      if (!LockWorkStation()) throw new Exception("Windows did not lock the session.");
+    }
+  }
+
+  // The data behind Windows' own microphone and camera indicators.
+  public static class Privacy {
+    const string ROOT = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\";
+
+    /// <summary>Registry key names of the apps using a capability ("microphone") right now.</summary>
+    public static string[] InUse(string capability) {
+      List<string> list = new List<string>();
+      using (RegistryKey k = Registry.CurrentUser.OpenSubKey(ROOT + capability)) {
+        if (k == null) return list.ToArray();
+        Scan(k, list);
+        using (RegistryKey np = k.OpenSubKey("NonPackaged")) { if (np != null) Scan(np, list); }
+      }
+      return list.ToArray();
+    }
+
+    static void Scan(RegistryKey k, List<string> list) {
+      foreach (string name in k.GetSubKeyNames()) {
+        if (name == "NonPackaged") continue;
+        using (RegistryKey s = k.OpenSubKey(name)) {
+          if (s == null) continue;
+          object start = s.GetValue("LastUsedTimeStart"), stop = s.GetValue("LastUsedTimeStop");
+          // a session that started and has not stopped yet
+          if (start is long && (long)start > 0 && stop is long && (long)stop == 0) list.Add(name);
+        }
+      }
+    }
+  }
+
+  // Raw counters; the agent turns two readings into CPU % and network speed.
+  public static class Sys {
+    [DllImport("kernel32.dll")] static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+    [DllImport("kernel32.dll")] static extern ulong GetTickCount64();
+    [StructLayout(LayoutKind.Sequential)] class MEMORYSTATUSEX {
+      public uint dwLength = (uint)Marshal.SizeOf(typeof(MEMORYSTATUSEX));
+      public uint dwMemoryLoad;
+      public ulong ullTotalPhys, ullAvailPhys, ullTotalPageFile, ullAvailPageFile, ullTotalVirtual, ullAvailVirtual, ullAvailExtendedVirtual;
+    }
+    [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx([In, Out] MEMORYSTATUSEX m);
+
+    /// <summary>[idle, kernel, user (100 ns, kernel includes idle), RAM total, RAM free, uptime ms, bytes received, bytes sent]</summary>
+    public static long[] Read() {
+      long idle, kernel, user;
+      GetSystemTimes(out idle, out kernel, out user);
+      MEMORYSTATUSEX m = new MEMORYSTATUSEX();
+      GlobalMemoryStatusEx(m);
+      long rx = 0, tx = 0;
+      foreach (NetworkInterface n in NetworkInterface.GetAllNetworkInterfaces()) {
+        if (n.OperationalStatus != OperationalStatus.Up) continue;
+        if (n.NetworkInterfaceType == NetworkInterfaceType.Loopback || n.NetworkInterfaceType == NetworkInterfaceType.Tunnel) continue;
+        IPInterfaceStatistics st = n.GetIPStatistics();
+        rx += st.BytesReceived;
+        tx += st.BytesSent;
+      }
+      return new long[] { idle, kernel, user, (long)m.ullTotalPhys, (long)m.ullAvailPhys, (long)GetTickCount64(), rx, tx };
+    }
+  }
 }
 '@
 
@@ -284,6 +420,9 @@ function Get-State {
     master   = @{ volume = [Oldeck.Audio]::GetMaster(); mute = [Oldeck.Audio]::GetMasterMute() }
     sessions = @([Oldeck.Audio]::Sessions() | ForEach-Object { @{ pid = $_.Pid; name = $_.Name; volume = $_.Volume; mute = $_.Mute; system = $_.System } })
     media    = $media
+    sys      = [Oldeck.Sys]::Read()
+    fg       = [Oldeck.Win]::Foreground()
+    mic      = @([Oldeck.Privacy]::InUse('microphone'))
   }
 }
 
@@ -305,6 +444,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'text'    { [Oldeck.Input]::Text([string]$req.text) }
       'state'   { $result = Get-State }
       'art'     { $result = Get-Art }
+      'lock'    { [Oldeck.Win]::Lock() }
+      'sendto'  { $result = [Oldeck.Win]::SendTo([string[]]$req.procs, [string]$req.prefer, [bool]$req.strict, [int[]]$req.vks) }
       'master'  {
         if ($null -ne $req.volume) { [Oldeck.Audio]::SetMaster([float]$req.volume) }
         if ($null -ne $req.mute) { [Oldeck.Audio]::SetMasterMute([bool]$req.mute) }

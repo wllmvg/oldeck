@@ -1,7 +1,13 @@
 import type { Input } from "./actions";
+import { callArgs, consentApp, type CallApp } from "./calls";
+import type { Place } from "./config";
 import { mediaKey, type MediaCommand } from "./keys";
+import { createSensors, type Gpu } from "./sensors";
+import { createSpeedTest, type SpeedState } from "./speedtest";
+import { createWeather, type Weather } from "./weather";
 import type { WinHelper } from "./win/helper";
 
+export type { SpeedState, Weather };
 export interface AudioSession {
   pid: number;
   name: string;
@@ -18,10 +24,29 @@ export interface MediaInfo {
   /** URL of the cover on this agent, or null */
   art: string | null;
 }
+export interface SystemStats {
+  /** 0..1 */
+  cpu: number;
+  ram: { used: number; total: number };
+  /** bytes per second */
+  net: { down: number; up: number };
+  /** seconds */
+  uptime: number;
+  /** °C, null without LibreHardwareMonitor */
+  cpuTemp: number | null;
+  gpu: Gpu | null;
+}
 export interface LiveState {
   master: { volume: number; mute: boolean };
   sessions: AudioSession[];
   media: MediaInfo | null;
+  system: SystemStats | null;
+  weather: Weather | null;
+  speed: SpeedState;
+  /** process name of the app in front on the PC ("Code", "chrome") */
+  foreground: string | null;
+  /** apps using the microphone right now */
+  onAir: { mic: string[] };
 }
 export type VolumeTarget = "master" | number;
 export interface VolumeChange {
@@ -36,14 +61,39 @@ export interface Live extends Input {
   refresh(): Promise<void>;
   media(command: MediaCommand): Promise<void>;
   volume(target: VolumeTarget, change: VolumeChange): Promise<void>;
+  /** starts a speed test; progress arrives with the state */
+  speedtest(): void;
+  /** presses the app's own mute shortcut in its window; false when that app has no call open */
+  callMute(app: CallApp): Promise<boolean>;
+  lock(): Promise<void>;
 }
 
 const POLL_MS = 1500;
-const round = (v: number) => Math.round(v * 100) / 100;
+const round = (v: number, places = 2) => Math.round(v * 10 ** places) / 10 ** places;
 /** "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify" → "Spotify", "chrome.exe" → "chrome" */
 export const appName = (id: string) => (id.split("!").pop() ?? id).replace(/\.exe$/i, "");
 
-export function createLive(helper: WinHelper) {
+/** Two readings of the helper's raw counters → CPU use and network speed between them. */
+export function systemFrom(prev: number[] | null, now: number[]): Omit<SystemStats, "cpuTemp" | "gpu"> {
+  const [idle, kernel, user, total, free, uptimeMs, rx, tx] = now as [number, number, number, number, number, number, number, number];
+  let cpu = 0;
+  let down = 0;
+  let up = 0;
+  if (prev) {
+    const busy = kernel - prev[1]! + (user - prev[2]!); // kernel time includes idle time
+    cpu = busy > 0 ? Math.min(1, Math.max(0, 1 - (idle - prev[0]!) / busy)) : 0;
+    const secs = (uptimeMs - prev[5]!) / 1000;
+    if (secs > 0) {
+      down = Math.max(0, (rx - prev[6]!) / secs);
+      up = Math.max(0, (tx - prev[7]!) / secs);
+    }
+  }
+  return { cpu: round(cpu), ram: { used: total - free, total }, net: { down: Math.round(down), up: Math.round(up) }, uptime: Math.floor(uptimeMs / 1000) };
+}
+
+const apps = (keys: unknown) => [...new Set((Array.isArray(keys) ? keys : []).map((k) => consentApp(String(k))))];
+
+export function createLive(helper: WinHelper, place: Place) {
   let current: LiveState | null = null;
   let art: { type: string; bytes: Uint8Array<ArrayBuffer> } | null = null;
   let artFor = "";
@@ -51,9 +101,19 @@ export function createLive(helper: WinHelper) {
   let running: Promise<void> | null = null;
   let lastError = "";
   let publish: (s: LiveState) => void = () => {};
+  let prevSys: number[] | null = null;
+  let temps: { cpuTemp: number | null; gpu: Gpu | null } = { cpuTemp: null, gpu: null };
+  let tick = 0;
+  const sensors = createSensors();
+  const weather = createWeather(place);
+  const speed = createSpeedTest(() => void live.refresh());
 
   async function poll() {
-    const raw = await helper.call<any>("state");
+    // temperatures every other poll: nvidia-smi is a process start each time
+    const [raw] = await Promise.all([
+      helper.call<any>("state"),
+      tick++ % 2 === 0 && Promise.all([sensors.cpu(), sensors.gpu()]).then(([cpuTemp, gpu]) => void (temps = { cpuTemp, gpu })),
+    ]);
     const m = raw.media;
     const trackKey = m ? `${m.title}\n${m.artist}\n${m.app}` : "";
     if (trackKey !== artFor) {
@@ -67,12 +127,19 @@ export function createLive(helper: WinHelper) {
         }
       }
     }
+    const system = Array.isArray(raw.sys) ? { ...systemFrom(prevSys, raw.sys), ...temps } : null;
+    if (Array.isArray(raw.sys)) prevSys = raw.sys;
     const next: LiveState = {
       master: { volume: round(raw.master.volume), mute: !!raw.master.mute },
       sessions: (raw.sessions ?? []).map((s: any) => ({ pid: s.pid, name: s.name ?? "", volume: round(s.volume), mute: !!s.mute, system: !!s.system })),
       media: m
         ? { title: m.title ?? "", artist: m.artist ?? "", album: m.album ?? "", app: appName(m.app ?? ""), playing: !!m.playing, art: art ? `/api/media/art?v=${artVersion}` : null }
         : null,
+      system,
+      weather: weather.get(),
+      speed: speed.state(),
+      foreground: typeof raw.fg === "string" ? raw.fg : null,
+      onAir: { mic: apps(raw.mic) },
     };
     if (JSON.stringify(next) !== JSON.stringify(current)) {
       current = next;
@@ -98,6 +165,9 @@ export function createLive(helper: WinHelper) {
     media: (command) => helper.call<void>("keys", { vks: [mediaKey(command)] }),
     volume: (target, change) =>
       target === "master" ? helper.call<void>("master", { ...change }) : helper.call<void>("session", { pid: target, ...change }),
+    speedtest: () => void speed.run(),
+    callMute: (app) => helper.call<boolean>("sendto", callArgs(app)),
+    lock: () => helper.call<void>("lock"),
   };
 
   /** Polls while `hasListeners()` and hands every change to `onChange`. */

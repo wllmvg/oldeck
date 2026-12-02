@@ -17,6 +17,22 @@ La consola muestra la dirección para el teléfono, un PIN y un código QR. El c
 - Desarrollo: `bun run dev:agent` y `bun run dev:web` en dos terminales; abre `http://localhost:5173`.
 - Tests: `bun test` y `bun run typecheck`.
 
+## Editar el panel
+
+- **En el PC:** abre `http://localhost:7420/edit`. Arrastra teclas y widgets para moverlos, la esquina inferior derecha cambia el tamaño, y una celda vacía añade una tecla. A la derecha se editan nombre, icono, color y acción; a la izquierda, las páginas, el tamaño de la grilla y la vista previa por tamaño de pantalla. Con el teclado: flechas para mover y Shift + flechas para cambiar el tamaño. Solo se abre desde el propio PC.
+- **En el teléfono:** toca **Editar** arriba a la derecha. Arrastra para mover, toca una tecla para editarla o una celda vacía para añadir una, y pulsa **Guardar**.
+
+Los cambios se validan en el PC antes de guardarse en `layout.json` y llegan al instante a todos los teléfonos. También puedes seguir editando `layout.json` a mano.
+
+## Contexto y seguridad
+
+El botón de engranaje del panel abre los ajustes:
+
+- **Cambiar de página según la app del PC.** Cada página puede tener una lista de apps en el editor del PC (nombre del proceso, como `code`, `chrome` o `spotify`). Cuando una de ellas pasa al frente, el panel salta a esa página.
+- **Bloquear Windows si el teléfono se desconecta**, después de 15 s, 30 s, 1 min o 5 min. Viene apagado. El panel abierto en el navegador del PC no cuenta.
+
+El widget **On Air** muestra qué apps usan el micrófono, con los mismos datos que el indicador de Windows. Su botón silencia Discord con el atajo de Discord (`ctrl+shift+m`): trae su ventana al frente un instante y devuelve el foco. Tocarlo otra vez quita el silencio.
+
 ## Si el teléfono no conecta
 
 | Síntoma | Causa y solución |
@@ -66,7 +82,22 @@ Acciones (`action.type`):
 
 Nombres de teclas: `ctrl`, `shift`, `alt`, `win`, `a`–`z`, `0`–`9`, `f1`–`f24`, `enter`, `esc`, `tab`, `space`, `backspace`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `up`, `down`, `left`, `right`, `printscreen`, `capslock`, `menu`. Los signos de puntuación no tienen nombre: escríbelos con una acción `text`.
 
-Widgets (`"kind": "widget"`, con `w` y `h` para el tamaño): `clock`, `nowplaying` (lo que suena en el PC, con carátula y controles) y `mixer` (volumen general y por app). Tócalos para abrir su vista completa.
+Widgets (`"kind": "widget"`, con `w` y `h` para el tamaño), que se tocan para abrir su vista completa:
+
+| Widget | Muestra |
+|---|---|
+| `clock` | Hora y fecha. |
+| `nowplaying` | Lo que suena en el PC, con carátula y controles. |
+| `mixer` | Volumen general y por app. |
+| `system` | CPU, RAM, GPU, red en vivo, tiempo encendido y temperaturas. |
+| `weather` | Clima actual de tu ciudad y comparación con la temperatura del PC. |
+| `speedtest` | Test de velocidad de internet bajo demanda (unos 25 MB de bajada y 10 MB de subida contra Cloudflare). |
+
+### Clima y temperaturas
+
+- La ciudad del clima va en `settings.json`: `"weather": { "name": "Sogamoso", "lat": 5.7143, "lon": -72.9339 }`. Los datos vienen de [Open-Meteo](https://open-meteo.com) cada 10 minutos.
+- La temperatura de la GPU NVIDIA se lee con `nvidia-smi`, sin permisos especiales.
+- La de la CPU solo la entrega Windows a programas con permisos de administrador. Para verla, instala [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor), ábrelo como administrador y activa *Options → Remote Web Server → Run* (puerto 8085). oldeck la lee de ahí; si no está abierto, el panel muestra el resto sin ella.
 
 ### Límites conocidos
 

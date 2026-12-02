@@ -2,10 +2,15 @@ import { readJson, writeJson } from "./config";
 import { MEDIA_COMMANDS, parseCombo, type MediaCommand } from "./keys";
 
 export const CATEGORIES = ["app", "system", "media", "ai", "home", "game"] as const;
-export const WIDGETS = ["clock", "nowplaying", "mixer"] as const;
+export const WIDGETS = ["clock", "nowplaying", "mixer", "system", "weather", "speedtest", "onair"] as const;
 export const MAX_TEXT = 2000;
 export const MAX_STEPS = 30;
 export const MAX_DELAY_MS = 10_000;
+export const MAX_LABEL = 40;
+const ICON = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+export const MAX_APPS = 20;
+/** a process name as Task Manager's Details tab shows it, without ".exe" */
+const APP = /^[\w.\- ]{1,60}$/;
 
 export type Category = (typeof CATEGORIES)[number];
 export type WidgetKind = (typeof WIDGETS)[number];
@@ -34,6 +39,8 @@ export interface Page {
   id: string;
   name: string;
   icon?: string;
+  /** process names (lowercase, no .exe) that bring this page up when they are in front on the PC */
+  apps?: string[];
   items: Item[];
 }
 export interface Layout {
@@ -55,17 +62,21 @@ export function validateLayout(l: any): string[] {
   const ids = new Set<string>();
   l.pages.forEach((p: any, pi: number) => {
     const at = `pages[${pi}]`;
-    if (typeof p?.id !== "string" || typeof p.name !== "string" || !Array.isArray(p.items)) {
-      errs.push(`${at}: needs id, name and items`);
+    if (typeof p?.id !== "string" || typeof p.name !== "string" || p.name.length > MAX_LABEL || !Array.isArray(p.items)) {
+      errs.push(`${at}: needs id, name (up to ${MAX_LABEL} characters) and items`);
       return;
     }
+    if (p.icon !== undefined && (typeof p.icon !== "string" || !ICON.test(p.icon))) errs.push(`${at}: bad icon name`);
+    if (p.apps !== undefined && (!Array.isArray(p.apps) || p.apps.length > MAX_APPS || !p.apps.every((a: unknown) => typeof a === "string" && APP.test(a) && a === a.toLowerCase())))
+      errs.push(`${at}: apps must be up to ${MAX_APPS} lowercase process names like "code" or "spotify"`);
     const taken = new Set<string>();
     p.items.forEach((it: any, ii: number) => {
       const w = `${at}.items[${ii}]`;
       if (typeof it?.id !== "string" || ids.has(it.id)) errs.push(`${w}: id missing or repeated`);
       else ids.add(it.id);
       if (it.kind !== "key" && it.kind !== "widget") errs.push(`${w}: kind must be "key" or "widget"`);
-      if (typeof it.label !== "string" || typeof it.icon !== "string") errs.push(`${w}: needs label and icon`);
+      if (typeof it.label !== "string" || it.label.length > MAX_LABEL || typeof it.icon !== "string" || !ICON.test(it.icon))
+        errs.push(`${w}: needs a label (up to ${MAX_LABEL} characters) and an icon name like "brand-spotify"`);
       if (it.category !== undefined && !CATEGORIES.includes(it.category)) errs.push(`${w}: unknown category "${it.category}"`);
       if (it.kind === "widget" && !WIDGETS.includes(it.widget)) errs.push(`${w}: unknown widget "${it.widget}"`);
       if (it.action !== undefined) {
@@ -194,9 +205,31 @@ export function defaultLayout(spanish: boolean): Layout {
         ],
       },
       {
+        id: "monitor",
+        name: "Monitor",
+        icon: "activity",
+        items: [
+          widget("system", "system", 1, 1, 4, 3, s("Sistema", "System"), "cpu"),
+          widget("weather", "weather", 5, 1, 2, 2, s("Clima", "Weather"), "cloud"),
+          widget("speedtest", "speedtest", 7, 1, 2, 1, s("Velocidad", "Speed test"), "gauge"),
+          keys("monitor-taskmgr", 7, 2, s("Tareas", "Task Manager"), "activity", "system", "ctrl+shift+esc"),
+          open("monitor-settings", 8, 2, s("Energía", "Power"), "battery-charging", "system", "ms-settings:powersleep"),
+        ],
+      },
+      {
+        id: "calls",
+        name: s("Llamadas", "Calls"),
+        icon: "phone-call",
+        apps: ["discord"],
+        items: [
+          widget("onair", "onair", 1, 1, 3, 3, "On Air", "broadcast"),
+        ],
+      },
+      {
         id: "web",
         name: "Web",
         icon: "world",
+        apps: ["chrome", "msedge", "firefox", "brave", "opera", "vivaldi"],
         items: [
           open("github", 1, 1, "GitHub", "brand-github", "app", "https://github.com"),
           open("gmail", 2, 1, "Gmail", "mail", "app", "https://mail.google.com"),
@@ -220,4 +253,11 @@ export async function loadLayout(spanish: boolean): Promise<{ layout: Layout; er
   return errors.length ? { layout: defaultLayout(spanish), errors } : { layout: raw as Layout, errors };
 }
 
-export const findItem = (l: Layout, id: unknown) => l.pages.flatMap((p) => p.items).find((i) => i.id === id);
+/** Writes a layout from the editor if it is valid; returns the problems otherwise. */
+export async function saveLayout(l: unknown): Promise<string[]> {
+  const errors = validateLayout(l);
+  if (!errors.length) await writeJson(FILE, l);
+  return errors;
+}
+
+export const findItem =(l: Layout, id: unknown) => l.pages.flatMap((p) => p.items).find((i) => i.id === id);

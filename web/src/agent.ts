@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { LiveState } from "./types";
+import type { LiveState, PhoneSettings } from "./types";
 
 export type PressResult = { ok: boolean; error?: string };
 const TIMEOUT_MS = 6000;
@@ -9,6 +9,7 @@ let lastReqId = 0;
 export function useAgent(onLayout: () => void, onUnpaired: () => void) {
   const [online, setOnline] = useState(false);
   const [live, setLive] = useState<LiveState | null>(null);
+  const [settings, setSettings] = useState<PhoneSettings | null>(null);
   const ws = useRef<WebSocket | null>(null);
   const pending = useRef(new Map<number, (r: PressResult) => void>());
   const cb = useRef({ onLayout, onUnpaired });
@@ -31,6 +32,7 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
           pending.current.get(msg.reqId)?.({ ok: msg.ok, error: msg.error });
           pending.current.delete(msg.reqId);
         } else if (msg.type === "state") setLive(msg.state);
+        else if (msg.type === "settings") setSettings(msg.settings);
         else if (msg.type === "layout") cb.current.onLayout();
       };
       s.onclose = async () => {
@@ -70,5 +72,5 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
       s.send(JSON.stringify({ ...msg, reqId }));
     });
 
-  return { online, live, send };
+  return { online, live, settings, send };
 }
