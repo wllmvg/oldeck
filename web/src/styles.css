@@ -2327,3 +2327,98 @@ button:disabled {
 .st-friend.away {
   opacity: 0.6;
 }
+
+/* ---------- storage ---------- */
+.dk-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 12px;
+  margin-top: auto;
+}
+.dk-drive {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.dk-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.dk-head b {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dk-head small {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.dk-bar {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: #2a2a2a;
+  overflow: hidden;
+}
+.dk-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+}
+.dk-bar.full span {
+  background: var(--err);
+}
+.dk-io {
+  display: flex;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.dk-full {
+  height: 100%;
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: 24px;
+  max-width: 640px;
+  margin: 0 auto;
+  width: 100%;
+}
+.dk-full .dk-list {
+  margin-top: 0;
+}
+.dk-bin {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--key);
+}
+.dk-bin > .ti {
+  font-size: 24px;
+  color: var(--text-2);
+}
+.dk-bin-text {
+  flex: 1;
+  display: grid;
+}
+.dk-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dk-confirm small {
+  color: var(--err);
+}
+.btn.danger {
+  background: var(--err);
+  color: #000;
+}

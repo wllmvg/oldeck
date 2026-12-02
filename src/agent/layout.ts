@@ -2,7 +2,7 @@ import { readJson, writeJson } from "./config";
 import { MEDIA_COMMANDS, parseCombo, type MediaCommand } from "./keys";
 
 export const CATEGORIES = ["app", "system", "media", "ai", "home", "game"] as const;
-export const WIDGETS = ["clock", "nowplaying", "mixer", "system", "weather", "speedtest", "onair", "claude", "spotify", "discord", "steam"] as const;
+export const WIDGETS = ["clock", "nowplaying", "mixer", "system", "weather", "speedtest", "onair", "claude", "spotify", "discord", "steam", "storage"] as const;
 export const MAX_TEXT = 2000;
 export const MAX_STEPS = 30;
 export const MAX_DELAY_MS = 10_000;
@@ -259,6 +259,21 @@ export function defaultLayout(spanish: boolean): Layout {
         items: [
           widget("discord", "discord", 1, 1, 5, 3, "Discord", "brand-discord"),
           widget("onair", "onair", 6, 1, 3, 3, "On Air", "broadcast"),
+        ],
+      },
+      {
+        id: "explorer",
+        name: s("Archivos", "Files"),
+        icon: "folder",
+        apps: ["explorer"],
+        items: [
+          widget("storage", "storage", 1, 1, 5, 3, s("Almacenamiento", "Storage"), "database"),
+          open("ex-downloads", 6, 1, s("Descargas", "Downloads"), "download", "system", "shell:Downloads"),
+          open("ex-documents", 7, 1, s("Documentos", "Documents"), "file-text", "system", "shell:Personal"),
+          open("ex-desktop", 8, 1, s("Escritorio", "Desktop"), "device-desktop", "system", "shell:Desktop"),
+          open("ex-pictures", 6, 2, s("Imágenes", "Pictures"), "photo", "system", "shell:My Pictures"),
+          open("ex-pc", 7, 2, s("Este equipo", "This PC"), "device-laptop", "system", "shell:MyComputerFolder"),
+          open("ex-bin", 8, 2, s("Papelera", "Recycle Bin"), "trash", "system", "shell:RecycleBinFolder"),
         ],
       },
       {

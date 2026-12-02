@@ -217,6 +217,9 @@ export function startServer(o: AgentOptions) {
               if (msg.app === "discord" && (await o.discord?.toggle(msg.what === "deafen" ? "deaf" : "mute"))) return;
               if (!(await o.live!.callMute(msg.app, msg.what))) throw new Error("no-call");
             });
+          case "emptybin":
+            if (!o.live) return reply(false, "bad-request");
+            return attempt(() => o.live!.emptyBin());
           case "spotify": {
             const a = parseAction(msg);
             if (!o.live || !a) return reply(false, "bad-request");

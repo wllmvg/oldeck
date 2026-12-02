@@ -56,6 +56,37 @@ export interface LiveState {
   spotify: SpotifyState | null;
   /** null when Steam is not installed */
   steam: SteamState | null;
+  /** null until the first read */
+  storage: Storage | null;
+}
+export interface Drive {
+  /** "C:" */
+  name: string;
+  label: string;
+  removable: boolean;
+  total: number;
+  free: number;
+  /** bytes per second; -1 when Windows doesn't count it for this drive */
+  read: number;
+  write: number;
+}
+export interface Storage {
+  drives: Drive[];
+  bin: { bytes: number; items: number };
+}
+type RawDisks = { at: number; drives: { name: string; label: string; removable: boolean; total: number; free: number; read: number; written: number }[]; bin: number[] };
+
+/** Two reads of the counters → the speed of each drive between them. */
+export function storageFrom(prev: RawDisks | null, now: RawDisks): Storage {
+  const secs = prev ? (now.at - prev.at) / 1000 : 0;
+  const rate = (a: number, b: number | undefined) => (a < 0 || b === undefined || b < 0 || secs <= 0 ? (a < 0 ? -1 : 0) : Math.max(0, Math.round((a - b) / secs)));
+  return {
+    drives: now.drives.map((d) => {
+      const p = prev?.drives.find((x) => x.name === d.name);
+      return { name: d.name, label: d.label ?? "", removable: !!d.removable, total: d.total, free: d.free, read: rate(d.read, p?.read), write: rate(d.written, p?.written) };
+    }),
+    bin: { bytes: now.bin[0] ?? 0, items: now.bin[1] ?? 0 },
+  };
 }
 export type VolumeTarget = "master" | number;
 const APP_STEP = 0.1;
@@ -77,6 +108,7 @@ export interface Live extends Input {
   callMute(app: CallApp, what?: CallKey): Promise<boolean>;
   lock(): Promise<void>;
   spotify(a: SpotifyAction): Promise<void>;
+  emptyBin(): Promise<void>;
 }
 
 const POLL_MS = 1500;
@@ -122,6 +154,8 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify, st
   let claudeState: ClaudeSummary | null = null;
   let spotifyState: SpotifyState | null = null;
   let steamState: SteamState | null = null;
+  let disks: RawDisks | null = null;
+  let storage: Storage | null = null;
   let spotifyDue = true;
   let spotifyError = "";
 
@@ -129,6 +163,11 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify, st
     // transcripts every 7th poll (about 10 s); a slow read never holds up the rest
     if (tick % 7 === 0) claude.summary().then((c) => void (claudeState = c)).catch((e) => console.error(`[claude] ${e.message}`));
     if (tick % 2 === 0) steam.state().then((s) => void (steamState = s)).catch((e) => console.error(`[steam] ${e.message}`));
+    if (tick % 2 === 1)
+      helper.call<RawDisks>("disks").then(
+        (d) => void ((storage = storageFrom(disks, d)), (disks = d)),
+        (e) => console.error(`[disks] ${e.message}`),
+      );
     // Spotify every other poll (3 s, well inside its rate limit), and right after a command
     const readSpotify = spotifyDue || tick % 2 === 1;
     spotifyDue = false;
@@ -171,6 +210,7 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify, st
       claude: claudeState,
       spotify: spotifyState,
       steam: steamState,
+      storage,
     };
     if (JSON.stringify(next) !== JSON.stringify(current)) {
       current = next;
@@ -194,6 +234,12 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify, st
     },
     keys: (vks) => helper.call<void>("keys", { vks }),
     text: (text) => helper.call<void>("text", { text }),
+    async emptyBin() {
+      await helper.call<void>("emptybin");
+      disks = null; // the next read shows the empty bin; speeds start over
+      tick = 1;
+      await live.refresh();
+    },
     async appVolume(app, change) {
       const mine = (current?.sessions ?? []).filter((s) => s.name.toLowerCase() === app);
       if (!mine.length) throw new Error(`${app} is not playing`);

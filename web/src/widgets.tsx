@@ -7,6 +7,7 @@ import { ClaudeFull, ClaudeGlance } from "./claude";
 import { SpotifyFull, SpotifyGlance } from "./spotify";
 import { DiscordFull, DiscordGlance } from "./discord";
 import { SteamFull, SteamGlance } from "./steam";
+import { StorageFull, StorageGlance } from "./storage";
 import type { Ask, DiscordState, Item, LiveState, MediaInfo } from "./types";
 
 /** What every widget gets: texts, the PC's live state and a way to ask the PC for something. */
@@ -48,6 +49,7 @@ export function Glance({ item, ctx }: { item: Item; ctx: Ctx }) {
   if (item.widget === "claude") return <ClaudeGlance item={item} ctx={ctx} />;
   if (item.widget === "discord") return <DiscordGlance item={item} ctx={ctx} />;
   if (item.widget === "steam") return <SteamGlance item={item} ctx={ctx} />;
+  if (item.widget === "storage") return <StorageGlance item={item} ctx={ctx} />;
   if (item.widget === "spotify") return <SpotifyGlance item={item} ctx={ctx} />;
   if (item.widget === "nowplaying") {
     const m = ctx.live?.media;
@@ -101,6 +103,7 @@ export function Full({ item, ctx }: { item: Item; ctx: Ctx }) {
   if (item.widget === "claude") return <ClaudeFull ctx={ctx} />;
   if (item.widget === "discord") return <DiscordFull ctx={ctx} />;
   if (item.widget === "steam") return <SteamFull ctx={ctx} />;
+  if (item.widget === "storage") return <StorageFull ctx={ctx} />;
   if (item.widget === "spotify") return <SpotifyFull ctx={ctx} />;
   if (item.widget === "nowplaying") {
     const m = ctx.live?.media;

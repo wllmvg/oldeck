@@ -248,10 +248,18 @@ namespace Oldeck {
       try { return Process.GetProcessById((int)pid).ProcessName; } catch { return null; }
     }
 
-    /// <summary>Process name of the window in front ("Code", "chrome"), or null.</summary>
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int max);
+    // the desktop and the taskbar belong to explorer too, but they are not a File Explorer window
+    static readonly HashSet<string> Shell = new HashSet<string> { "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd" };
+
+    /// <summary>Process name of the window in front ("Code", "chrome"), or null (also for the desktop and taskbar).</summary>
     public static string Foreground() {
+      IntPtr h = GetForegroundWindow();
+      StringBuilder cls = new StringBuilder(64);
+      GetClassName(h, cls, 64);
+      if (Shell.Contains(cls.ToString())) return null;
       uint pid;
-      GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+      GetWindowThreadProcessId(h, out pid);
       return pid == 0 ? null : ProcName(pid);
     }
 
@@ -359,6 +367,61 @@ namespace Oldeck {
       return new long[] { idle, kernel, user, (long)m.ullTotalPhys, (long)m.ullAvailPhys, (long)GetTickCount64(), rx, tx };
     }
   }
+
+  public static class Disks {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateFile(string name, uint access, uint share, IntPtr sec, uint disposition, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool DeviceIoControl(IntPtr h, uint code, IntPtr inBuf, uint inSize, byte[] outBuf, uint outSize, out uint returned, IntPtr overlapped);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll")] static extern ulong GetTickCount64();
+    [StructLayout(LayoutKind.Sequential)] struct SHQUERYRBINFO { public int cbSize; public long i64Size; public long i64NumItems; }
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHQueryRecycleBin(string root, ref SHQUERYRBINFO info);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHEmptyRecycleBin(IntPtr hwnd, string root, uint flags);
+    const uint IOCTL_DISK_PERFORMANCE = 0x70020;
+
+    public class Drive { public string Name; public string Label; public bool Removable; public long Total; public long Free; public long Read; public long Written; }
+
+    /// <summary>Bytes read and written on a volume since boot, or null when Windows won't say.</summary>
+    static long[] Io(char letter) {
+      // access 0: asking for statistics needs no read rights on the volume
+      IntPtr h = CreateFile("\\\\.\\" + letter + ":", 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+      if (h == new IntPtr(-1)) return null;
+      try {
+        byte[] buf = new byte[88]; // DISK_PERFORMANCE
+        uint n;
+        if (!DeviceIoControl(h, IOCTL_DISK_PERFORMANCE, IntPtr.Zero, 0, buf, (uint)buf.Length, out n, IntPtr.Zero)) return null;
+        return new long[] { BitConverter.ToInt64(buf, 0), BitConverter.ToInt64(buf, 8) };
+      } finally { CloseHandle(h); }
+    }
+
+    public static List<Drive> Read() {
+      List<Drive> list = new List<Drive>();
+      foreach (System.IO.DriveInfo d in System.IO.DriveInfo.GetDrives()) {
+        if (d.DriveType != System.IO.DriveType.Fixed && d.DriveType != System.IO.DriveType.Removable) continue;
+        try {
+          if (!d.IsReady) continue;
+          long[] io = Io(d.Name[0]);
+          list.Add(new Drive { Name = d.Name.Substring(0, 2), Label = d.VolumeLabel, Removable = d.DriveType == System.IO.DriveType.Removable,
+            Total = d.TotalSize, Free = d.AvailableFreeSpace, Read = io == null ? -1 : io[0], Written = io == null ? -1 : io[1] });
+        } catch { }
+      }
+      return list;
+    }
+
+    public static long Now() { return (long)GetTickCount64(); }
+
+    /// <summary>[bytes, items] in the Recycle Bin of every drive.</summary>
+    public static long[] Bin() {
+      SHQUERYRBINFO i = new SHQUERYRBINFO();
+      i.cbSize = Marshal.SizeOf(typeof(SHQUERYRBINFO));
+      return SHQueryRecycleBin(null, ref i) == 0 ? new long[] { i.i64Size, i.i64NumItems } : new long[] { 0, 0 };
+    }
+
+    public static void EmptyBin() {
+      // no confirmation, progress or sound on the PC: the phone already asked
+      int hr = SHEmptyRecycleBin(IntPtr.Zero, null, 7);
+      if (hr != 0 && hr != unchecked((int)0x8000FFFF)) throw new Exception("Could not empty the Recycle Bin (" + hr + ")"); // E_UNEXPECTED: it was already empty
+    }
+  }
 }
 '@
 
@@ -445,6 +508,14 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'state'   { $result = Get-State }
       'art'     { $result = Get-Art }
       'lock'    { [Oldeck.Win]::Lock() }
+      'disks'   {
+        $result = @{
+          at     = [Oldeck.Disks]::Now()
+          drives = @([Oldeck.Disks]::Read() | ForEach-Object { @{ name = $_.Name; label = $_.Label; removable = $_.Removable; total = $_.Total; free = $_.Free; read = $_.Read; written = $_.Written } })
+          bin    = [Oldeck.Disks]::Bin()
+        }
+      }
+      'emptybin' { [Oldeck.Disks]::EmptyBin() }
       'sendto'  { $result = [Oldeck.Win]::SendTo([string[]]$req.procs, [string]$req.prefer, [bool]$req.strict, [int[]]$req.vks) }
       'master'  {
         if ($null -ne $req.volume) { [Oldeck.Audio]::SetMaster([float]$req.volume) }

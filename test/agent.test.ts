@@ -17,7 +17,7 @@ import { parseCombo } from "../src/agent/keys";
 import { defaultLayout, saveLayout, validateLayout, type Action } from "../src/agent/layout";
 import { addKey, minGrid, place, removePage } from "../web/src/edit/ops";
 import { COOKIE, MAX_TRIES, Pairing, readCookie } from "../src/agent/pairing";
-import { systemFrom, type Live } from "../src/agent/live";
+import { storageFrom, systemFrom, type Live } from "../src/agent/live";
 import { cpuTempFrom } from "../src/agent/sensors";
 import { parseVolume, startServer } from "../src/agent/server";
 
@@ -140,6 +140,7 @@ describe("server", () => {
     lock: async () => {},
     spotify: async (a) => void asked.push(a),
     appVolume: async () => {},
+    emptyBin: async () => void asked.push("emptybin"),
   } satisfies Live;
   let discordOpen = true;
   const asks = createAsks(() => {}, "no", 2000);
@@ -432,6 +433,16 @@ describe("monitor", () => {
     ] }] }] };
     expect(cpuTempFrom(tree)).toBe(57.5);
     expect(cpuTempFrom({ Text: "Sensor", Children: [] })).toBeNull();
+  });
+});
+
+describe("storage", () => {
+  test("drive speeds come from two reads", () => {
+    const a = { at: 1000, drives: [{ name: "C:", label: "OS", removable: false, total: 100, free: 40, read: 1000, written: 500 }], bin: [0, 0] };
+    const b = { ...a, at: 3000, drives: [{ ...a.drives[0]!, read: 5000, written: 500 }], bin: [2048, 3] };
+    expect(storageFrom(null, a).drives[0]).toMatchObject({ read: 0, write: 0 });
+    expect(storageFrom(a, b)).toEqual({ drives: [{ name: "C:", label: "OS", removable: false, total: 100, free: 40, read: 2000, write: 0 }], bin: { bytes: 2048, items: 3 } });
+    expect(storageFrom(a, { ...b, drives: [{ ...b.drives[0]!, read: -1 }] }).drives[0]!.read).toBe(-1);
   });
 });
 
