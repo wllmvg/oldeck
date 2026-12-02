@@ -2109,6 +2109,12 @@ button:disabled {
   gap: 8px;
   margin-top: auto;
 }
+.dc-guild {
+  margin-top: -6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .dc-channel {
   display: flex;
   align-items: center;

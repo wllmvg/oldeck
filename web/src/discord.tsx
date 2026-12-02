@@ -62,6 +62,7 @@ export function DiscordGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
           <b className="dc-channel">
             <i className="ti ti-volume" aria-hidden="true" /> {d!.channel!.name}
           </b>
+          {d!.channel!.guild && <span className="w-sub dc-guild">{d!.channel!.guild}</span>}
           <ul className="dc-faces" aria-label={ctx.t.dcInCall}>
             {d!.members.map((m) => (
               <li key={m.id} title={m.name}>
