@@ -308,6 +308,25 @@ input:focus-visible {
 .home i {
   font-size: 20px;
 }
+.nav-left {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pin {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  color: var(--text-2);
+  font-size: 20px;
+}
+.pin.on {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
 .home:active {
   background: var(--key);
 }

@@ -12,6 +12,7 @@ import { Tile } from "./Tile";
 import { Full, type Ctx } from "./widgets";
 import type { Item, Layout } from "./types";
 
+const PIN_KEY = "oldeck.pinned";
 const SNAP = "transform 260ms cubic-bezier(.22,1,.36,1)";
 
 export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: string; pcName: string; onUnpaired: () => void }) {
@@ -19,6 +20,8 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
   const [page, setPage] = useState(0);
   const [plugin, setPlugin] = useState<Item | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  // a pinned page stays put when the PC changes app; kept per phone
+  const [pinned, setPinned] = useState(() => localStorage.getItem(PIN_KEY) === "1");
   const [toast, setToast] = useState({ msg: "", ok: false });
   const track = useRef<HTMLDivElement>(null);
   const drag = useRef({ x: 0, dx: 0, t: 0, active: false, moved: false });
@@ -53,11 +56,21 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
   };
   // the app in front on the PC brings up its page, once per switch, so the user can still swipe away
   const front = live?.foreground?.toLowerCase();
-  useEffect(() => {
-    if (!front || !settings?.followApp || ed.draft || plugin || showSettings) return;
-    const i = shownLayout?.pages.findIndex((p) => p.apps?.includes(front)) ?? -1;
+  const follow = () => {
+    const i = front ? (shownLayout?.pages.findIndex((p) => p.apps?.includes(front)) ?? -1) : -1;
     if (i >= 0 && i !== page) show(i);
+  };
+  useEffect(() => {
+    if (!settings?.followApp || pinned || ed.draft || plugin || showSettings) return;
+    follow();
   }, [front]);
+  const togglePin = () => {
+    const next = !pinned;
+    setPinned(next);
+    localStorage.setItem(PIN_KEY, next ? "1" : "0");
+    // unpinned: back to the page of whatever is in front on the PC now
+    if (!next && settings?.followApp) follow();
+  };
   // a layout edit can remove the page being shown
   useEffect(() => {
     if (page > count - 1) show(count - 1, false);
@@ -206,17 +219,24 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
         </div>
       </div>
       <nav className="nav">
-        <button
-          className="home"
-          onClick={() => {
-            setPlugin(null);
-            ed.select(null);
-            show(0);
-          }}
-        >
-          <i className="ti ti-home" aria-hidden="true" />
-          {t.home}
-        </button>
+        <div className="nav-left">
+          <button
+            className="home"
+            onClick={() => {
+              setPlugin(null);
+              ed.select(null);
+              show(0);
+            }}
+          >
+            <i className="ti ti-home" aria-hidden="true" />
+            {t.home}
+          </button>
+          {settings?.followApp && (
+            <button className={`pin ${pinned ? "on" : ""}`} aria-pressed={pinned} aria-label={pinned ? t.unpinPage : t.pinPage} title={pinned ? t.unpinPage : t.pinPage} onClick={togglePin}>
+              <i className={`ti ti-${pinned ? "pinned" : "pin"}`} aria-hidden="true" />
+            </button>
+          )}
+        </div>
         <div className="dots" aria-label={t.pages}>
           {shownLayout.pages.map((p, i) => (
             <button key={p.id} className={i === page ? "on" : ""} aria-label={`${t.goTo} ${p.name}`} aria-current={i === page ? "page" : undefined} onClick={() => show(i)}>
