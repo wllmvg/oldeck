@@ -10,3 +10,4 @@ export type { AudioSession, LiveState, MediaInfo } from "../../src/agent/live";
 export type { PhoneSettings } from "../../src/agent/config";
 export type { ChatLine, ClaudeSummary, Usage } from "../../src/agent/claude";
 export type { Ask } from "../../src/agent/asks";
+export type { Lyrics, Playing, PlaylistInfo, SpotifyState, Track as SpotifyTrack } from "../../src/agent/spotify";

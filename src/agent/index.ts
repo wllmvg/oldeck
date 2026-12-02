@@ -9,7 +9,9 @@ import { createAsks } from "./asks";
 import { setAutostart } from "./autostart";
 import { setClaudeHooks } from "./claude-hooks";
 import { createAwayLock } from "./away";
+import { openTarget } from "./actions";
 import { createLive } from "./live";
+import { createSpotify } from "./spotify";
 import { WinHelper } from "./win/helper";
 import { dataDir, loadSettings, savePhoneSettings, type PhoneSettings } from "./config";
 import { loadLayout, saveLayout, type Layout } from "./layout";
@@ -45,7 +47,9 @@ await writeFile(join(dataDir(), "hook-token"), hookToken);
 const asks = createAsks((list) => server.publish("all", JSON.stringify({ type: "asks", asks: list })), spanish ? "Denegado desde el teléfono." : "Denied from the phone.");
 
 const helper = new WinHelper();
-const { live, start: startLive } = createLive(helper, settings.weather);
+const spotify = createSpotify(settings.port);
+await spotify.loaded;
+const { live, start: startLive } = createLive(helper, settings.weather, spotify);
 const server = startServer({
   port: settings.port,
   webDir: join(import.meta.dir, "../../dist/web"),
@@ -70,14 +74,27 @@ const server = startServer({
     phoneSettings = { ...phoneSettings, ...patch };
     server.publish("all", JSON.stringify({ type: "settings", settings: phoneSettings }));
   },
+  spotify,
   claude: { asks, hookToken, chat: live.chat },
   phones: createAwayLock(() => live.lock(), () => phoneSettings.lockAfter * 1000),
 });
+let front = "";
 startLive(
-  (state) => server.publish("all", JSON.stringify({ type: "state", state })),
+  (state) => {
+    // Rocket League brings Spotify along: opened minimized so the game keeps the focus
+    const now = state.foreground?.toLowerCase() ?? "";
+    if (now !== front && (front = now) === "rocketleague") void openSpotifyIfClosed();
+    server.publish("all", JSON.stringify({ type: "state", state }));
+  },
   () => server.subscriberCount("all") > 0,
 );
 process.on("exit", () => helper.stop());
+
+async function openSpotifyIfClosed() {
+  const p = Bun.spawn(["tasklist", "/FI", "IMAGENAME eq Spotify.exe", "/NH"], { stdout: "pipe", stderr: "ignore", windowsHide: true });
+  if ((await new Response(p.stdout).text()).toLowerCase().includes("spotify.exe")) return;
+  await openTarget("spotify:", true).catch((e) => console.error(`[spotify] ${e.message}`));
+}
 
 // hand edits to layout.json reach the phones without a restart
 let timer: Timer | undefined;

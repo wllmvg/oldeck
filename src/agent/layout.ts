@@ -2,7 +2,7 @@ import { readJson, writeJson } from "./config";
 import { MEDIA_COMMANDS, parseCombo, type MediaCommand } from "./keys";
 
 export const CATEGORIES = ["app", "system", "media", "ai", "home", "game"] as const;
-export const WIDGETS = ["clock", "nowplaying", "mixer", "system", "weather", "speedtest", "onair", "claude"] as const;
+export const WIDGETS = ["clock", "nowplaying", "mixer", "system", "weather", "speedtest", "onair", "claude", "spotify"] as const;
 export const MAX_TEXT = 2000;
 export const MAX_STEPS = 30;
 export const MAX_DELAY_MS = 10_000;
@@ -225,6 +225,19 @@ export function defaultLayout(spanish: boolean): Layout {
           widget("claude-code", "claude", 1, 1, 4, 3, "Claude Code", "sparkles"),
           open("claude-web", 5, 1, "claude.ai", "world", "ai", "https://claude.ai"),
           open("claude-terminal", 6, 1, "Terminal", "terminal-2", "ai", "wt"),
+        ],
+      },
+      {
+        id: "spotify",
+        name: "Spotify",
+        icon: "brand-spotify",
+        apps: ["spotify", "rocketleague"],
+        items: [
+          widget("sp-player", "spotify", 1, 1, 5, 3, "Spotify", "brand-spotify"),
+          widget("sp-mixer", "mixer", 6, 1, 3, 2, s("Volumen", "Volume"), "adjustments-horizontal"),
+          media("sp-voldown", 6, 3, s("Vol −", "Vol −"), "volume-2", "volumedown"),
+          media("sp-volup", 7, 3, s("Vol +", "Vol +"), "volume", "volumeup"),
+          media("sp-mute", 8, 3, s("Silencio", "Mute"), "volume-off", "mute"),
         ],
       },
       {

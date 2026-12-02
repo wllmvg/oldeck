@@ -9,6 +9,8 @@ import { MEDIA_COMMANDS } from "./keys";
 import { findItem, type Action, type Layout } from "./layout";
 import type { Live, VolumeChange, VolumeTarget } from "./live";
 import { COOKIE, readCookie, type Pairing } from "./pairing";
+import { isClientId, parseAction, type Spotify } from "./spotify";
+import { spotifyPage } from "./spotify-page";
 
 export interface AgentOptions {
   port: number;
@@ -28,6 +30,7 @@ export interface AgentOptions {
   /** a phone (not the PC's own browser) opened or closed its connection */
   phones?: { connected(): void; disconnected(): void };
   /** Claude Code prompts waiting for a phone, the secret the hook proves itself with, and session transcripts */
+  spotify?: Spotify;
   claude?: { asks: Asks; hookToken: string; chat: (id: string) => Promise<ChatLine[] | null> };
 }
 
@@ -79,6 +82,10 @@ export function startServer(o: AgentOptions) {
         if (!token) return json({ error: "bad-pin" }, 401);
         return json({ ok: true }, 200, { "set-cookie": `${COOKIE}=${token}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict` });
       }
+      if (path.startsWith("/spotify/") || path === "/spotify") {
+        if (!local || !o.spotify) return text("forbidden: open this page on the computer", 403);
+        return spotifyRoute(req, path, o, o.spotify);
+      }
       if (path === "/api/claude/hook") {
         // only the hook script on this PC, which read the secret from the data folder
         if (!o.claude || !local || req.method !== "POST" || req.headers.get("x-oldeck-token") !== o.claude.hookToken) return json({ error: "forbidden" }, 403);
@@ -110,6 +117,25 @@ export function startServer(o: AgentOptions) {
           const art = o.live?.art();
           // the URL carries a version, so a cover can be cached for good
           return art ? new Response(art.bytes, { headers: { "content-type": art.type, "cache-control": "private, max-age=86400" } }) : json({ error: "no-art" }, 404);
+        }
+        if (path === "/api/spotify/lyrics" || path === "/api/spotify/list") {
+          if (!o.spotify) return json({ error: "not-found" }, 404);
+          const sp = o.spotify;
+          try {
+            if (path === "/api/spotify/lyrics") {
+              const t = o.live?.state()?.spotify?.now;
+              return t ? json(await sp.lyrics(t)) : json({ error: "nothing-playing" }, 404);
+            }
+            const q = new URL(req.url).searchParams;
+            const what = q.get("what");
+            if (what === "playlists") return json({ items: await sp.playlists() });
+            if (what === "queue") return json({ items: await sp.queue() });
+            if (what === "recent") return json({ items: await sp.recent() });
+            if (what === "search") return json({ items: await sp.search(q.get("q") ?? "") });
+            return json({ error: "bad-request" }, 400);
+          } catch (e: any) {
+            return json({ error: e.message }, 502);
+          }
         }
         if (path === "/api/claude/chat") {
           const lines = await o.claude?.chat(new URL(req.url).searchParams.get("id") ?? "");
@@ -174,6 +200,11 @@ export function startServer(o: AgentOptions) {
             return attempt(async () => {
               if (!(await o.live!.callMute(msg.app))) throw new Error("no-call");
             });
+          case "spotify": {
+            const a = parseAction(msg);
+            if (!o.live || !a) return reply(false, "bad-request");
+            return attempt(() => o.live!.spotify(a));
+          }
           case "claude.answer":
             return o.claude?.asks.answer(msg.id, msg) ? reply(true) : reply(false, "gone");
           case "settings": {
@@ -185,6 +216,44 @@ export function startServer(o: AgentOptions) {
       },
     },
   });
+}
+
+const html = (body: string) => new Response(body, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+const seeOther = (to: string) => new Response(null, { status: 303, headers: { location: to } });
+
+/** The PC-only Spotify connection page and its steps. */
+async function spotifyRoute(req: Request, path: string, o: AgentOptions, sp: Spotify): Promise<Response> {
+  const page = (extra: { message?: string; error?: string } = {}) => html(spotifyPage({ spotify: sp, port: o.port, spanish: o.spanish, ...extra }));
+  const s = (es: string, en: string) => (o.spanish ? es : en);
+  if (req.method === "POST") {
+    // a form on another site can't change the Spotify connection
+    const origin = req.headers.get("origin");
+    if (!origin || !hostAllowed(URL.parse(origin)?.host ?? null)) return text("forbidden: bad origin", 403);
+    if (path === "/spotify/client") {
+      const id = String((await req.formData().catch(() => null))?.get("clientId") ?? "").trim();
+      if (!isClientId(id)) return page({ error: s("Ese Client ID no es válido: son 32 letras y números.", "That Client ID is not valid: it is 32 letters and digits.") });
+      await sp.setClientId(id.toLowerCase());
+      return seeOther("/spotify");
+    }
+    if (path === "/spotify/disconnect") {
+      await sp.disconnect();
+      return seeOther("/spotify");
+    }
+    return text("not found", 404);
+  }
+  if (path === "/spotify") return page();
+  if (path === "/spotify/login") return sp.clientId() ? seeOther(sp.loginUrl()) : seeOther("/spotify");
+  if (path === "/spotify/callback") {
+    const q = new URL(req.url).searchParams;
+    if (q.get("error")) return page({ error: s(`Spotify no dio acceso (${q.get("error")}).`, `Spotify did not grant access (${q.get("error")}).`) });
+    try {
+      await sp.callback(q.get("code"), q.get("state"));
+      return page({ message: s("Spotify conectado.", "Spotify connected.") });
+    } catch (e: any) {
+      return page({ error: e.message });
+    }
+  }
+  return text("not found", 404);
 }
 
 async function serveStatic(dir: string, path: string): Promise<Response> {

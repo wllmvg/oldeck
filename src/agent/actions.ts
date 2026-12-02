@@ -9,11 +9,11 @@ export interface Input {
 }
 
 /** Opens an app, file, URL or URI with Windows `start`. */
-export function openTarget(target: string): Promise<void> {
+export function openTarget(target: string, minimized = false): Promise<void> {
   return new Promise((resolve, reject) => {
     // Inside the quotes cmd keeps & | < > literal; validateLayout refuses double quotes in targets.
     // shortcut: cmd still expands %NAME% inside quotes, so a URL like ?a=%PATH% gets mangled; switch to ShellExecute via the helper if that ever bites.
-    const p = spawn("cmd.exe", ["/d", "/s", "/c", `"start "" "${target}""`], {
+    const p = spawn("cmd.exe", ["/d", "/s", "/c", `"start "" ${minimized ? "/min " : ""}"${target}""`], {
       windowsVerbatimArguments: true,
       windowsHide: true,
       stdio: "ignore",

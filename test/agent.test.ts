@@ -7,6 +7,7 @@ import { createAsks } from "../src/agent/asks";
 import { createAwayLock } from "../src/agent/away";
 import { chatFrom, describe as describeSession, usageFrom } from "../src/agent/claude";
 import { withHook } from "../src/agent/claude-hooks";
+import { createSpotify, parseAction, parseLrc } from "../src/agent/spotify";
 import { consentApp } from "../src/agent/calls";
 import type { PhoneSettings } from "../src/agent/config";
 import { hostAllowed } from "../src/agent/guard";
@@ -131,6 +132,7 @@ describe("server", () => {
     speedtest: () => void asked.push("speedtest"),
     callMute: async (app) => (asked.push(app), discordOpen),
     lock: async () => {},
+    spotify: async (a) => void asked.push(a),
   } satisfies Live;
   let discordOpen = true;
   const asks = createAsks(() => {}, "no", 2000);
@@ -151,6 +153,7 @@ describe("server", () => {
       run: async (a) => void ran.push(a),
       saveLayout,
       live,
+      spotify: createSpotify(0),
       claude: { asks, hookToken: "secret", chat: async (id) => (id === "s1" ? [{ id: "1", role: "user", text: "hola" }] : null) },
       settings: () => settings,
       setSettings: async (patch) => {
@@ -202,7 +205,9 @@ describe("server", () => {
     discordOpen = false;
     expect(await answer({ type: "callmute", reqId: 9, app: "discord" })).toMatchObject({ ok: false, error: "no-call" });
     expect(await answer({ type: "callmute", reqId: 10, app: "skype" })).toMatchObject({ ok: false, error: "bad-request" });
-    expect(asked).toEqual(["next", [42, { volume: 0.3 }], "speedtest", "discord", "discord"]);
+    expect(await answer({ type: "spotify", reqId: 15, action: "seek", ms: 61_000 })).toMatchObject({ ok: true });
+    expect(await answer({ type: "spotify", reqId: 16, action: "playUri", uri: "https://evil.example" })).toMatchObject({ ok: false, error: "bad-request" });
+    expect(asked).toEqual(["next", [42, { volume: 0.3 }], "speedtest", "discord", "discord", { action: "seek", ms: 61_000 }]);
     expect(await answer({ type: "settings", reqId: 11, settings: { lockAfter: 30 } })).toMatchObject({ ok: true });
     expect(settings).toEqual({ followApp: true, lockAfter: 30 });
     expect(await answer({ type: "settings", reqId: 12, settings: { lockAfter: 7 } })).toMatchObject({ ok: false, error: "bad-request" });
@@ -225,6 +230,15 @@ describe("server", () => {
       fetch(`${base}/api/claude/hook`, { method: "POST", headers: { "content-type": "application/json", "x-oldeck-token": token }, body: JSON.stringify({ tool_name: "Bash", tool_input: { command: "ls" } }) });
     expect((await hook("guess")).status).toBe(403);
     expect(await (await hook("secret")).json()).toEqual({ decision: null });
+  });
+  test("the Spotify setup page takes a Client ID only from its own form", async () => {
+    expect(await (await fetch(`${base}/spotify`)).text()).toContain("127.0.0.1");
+    const post = (origin?: string) =>
+      fetch(`${base}/spotify/client`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", ...(origin ? { origin } : {}) }, body: "clientId=0123456789abcdef0123456789abcdef" });
+    expect((await post()).status).toBe(403);
+    expect((await post("http://evil.example")).status).toBe(403);
+    expect((await post(base)).status).toBe(303);
+    expect(await (await fetch(`${base}/spotify`)).text()).toContain("Conectar con Spotify");
   });
   test("/pair is for the computer only", async () => {
     // fetch from this process is loopback, so the page renders and carries the PIN
@@ -353,6 +367,26 @@ describe("claude code", () => {
     expect(chatFrom(lines).map((l) => [l.role, l.text])).toEqual([["user", "/review"], ["user", "arregla el bug"], ["assistant", "Listo."], ["tool", "Bash · bun test"]]);
     expect(describeSession(lines, [])).toEqual({ title: "Bug del panel", project: "oldeck" });
     expect(describeSession(lines.slice(1, 2), []).title).toBe("arregla el bug");
+  });
+});
+
+describe("spotify", () => {
+  test("phone commands are checked field by field", () => {
+    expect(parseAction({ action: "next" })).toEqual({ action: "next" });
+    expect(parseAction({ action: "repeat", mode: "track" })).toEqual({ action: "repeat", mode: "track" });
+    expect(parseAction({ action: "repeat", mode: "all" })).toBeNull();
+    expect(parseAction({ action: "playContext", uri: "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M" })).toMatchObject({ action: "playContext" });
+    expect(parseAction({ action: "playContext", uri: "spotify:user:x" })).toBeNull();
+    expect(parseAction({ action: "skip", count: 50 })).toBeNull();
+    expect(parseAction({ action: "addToPlaylist", playlist: "../me" })).toBeNull();
+  });
+  test("reads synced lyrics", () => {
+    expect(parseLrc("[ar: x]\n[00:01.50] Hola\n[01:02.00][00:30.25] Otra vez\n[00:40.00]")).toEqual([
+      { t: 1500, text: "Hola" },
+      { t: 30250, text: "Otra vez" },
+      { t: 40000, text: "" },
+      { t: 62000, text: "Otra vez" },
+    ]);
   });
 });
 

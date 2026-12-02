@@ -5,6 +5,7 @@ import type { Place } from "./config";
 import { mediaKey, type MediaCommand } from "./keys";
 import { createSensors, type Gpu } from "./sensors";
 import { createSpeedTest, type SpeedState } from "./speedtest";
+import type { Spotify, SpotifyAction, SpotifyState } from "./spotify";
 import { createWeather, type Weather } from "./weather";
 import type { WinHelper } from "./win/helper";
 
@@ -50,6 +51,8 @@ export interface LiveState {
   onAir: { mic: string[] };
   /** recent Claude Code sessions and the usage estimate; null until the first read */
   claude: ClaudeSummary | null;
+  /** null while it hasn't been read yet */
+  spotify: SpotifyState | null;
 }
 export type VolumeTarget = "master" | number;
 export interface VolumeChange {
@@ -69,6 +72,7 @@ export interface Live extends Input {
   /** presses the app's own mute shortcut in its window; false when that app has no call open */
   callMute(app: CallApp): Promise<boolean>;
   lock(): Promise<void>;
+  spotify(a: SpotifyAction): Promise<void>;
 }
 
 const POLL_MS = 1500;
@@ -96,7 +100,7 @@ export function systemFrom(prev: number[] | null, now: number[]): Omit<SystemSta
 
 const apps = (keys: unknown) => [...new Set((Array.isArray(keys) ? keys : []).map((k) => consentApp(String(k))))];
 
-export function createLive(helper: WinHelper, place: Place) {
+export function createLive(helper: WinHelper, place: Place, spotify: Spotify) {
   let current: LiveState | null = null;
   let art: { type: string; bytes: Uint8Array<ArrayBuffer> } | null = null;
   let artFor = "";
@@ -112,13 +116,24 @@ export function createLive(helper: WinHelper, place: Place) {
   const speed = createSpeedTest(() => void live.refresh());
   const claude = createClaude();
   let claudeState: ClaudeSummary | null = null;
+  let spotifyState: SpotifyState | null = null;
+  let spotifyDue = true;
+  let spotifyError = "";
 
   async function poll() {
     // transcripts every 7th poll (about 10 s); a slow read never holds up the rest
     if (tick % 7 === 0) claude.summary().then((c) => void (claudeState = c)).catch((e) => console.error(`[claude] ${e.message}`));
+    // Spotify every other poll (3 s, well inside its rate limit), and right after a command
+    const readSpotify = spotifyDue || tick % 2 === 1;
+    spotifyDue = false;
     // temperatures every other poll: nvidia-smi is a process start each time
     const [raw] = await Promise.all([
       helper.call<any>("state"),
+      readSpotify &&
+        spotify.state().then(
+          (s) => void ((spotifyState = s), (spotifyError = "")),
+          (e) => e.message !== spotifyError && console.error(`[spotify] ${(spotifyError = e.message)}`),
+        ),
       tick++ % 2 === 0 && Promise.all([sensors.cpu(), sensors.gpu()]).then(([cpuTemp, gpu]) => void (temps = { cpuTemp, gpu })),
     ]);
     const m = raw.media;
@@ -148,6 +163,7 @@ export function createLive(helper: WinHelper, place: Place) {
       foreground: typeof raw.fg === "string" ? raw.fg : null,
       onAir: { mic: apps(raw.mic) },
       claude: claudeState,
+      spotify: spotifyState,
     };
     if (JSON.stringify(next) !== JSON.stringify(current)) {
       current = next;
@@ -177,6 +193,10 @@ export function createLive(helper: WinHelper, place: Place) {
     speedtest: () => void speed.run(),
     callMute: (app) => helper.call<boolean>("sendto", callArgs(app)),
     lock: () => helper.call<void>("lock"),
+    async spotify(a) {
+      await spotify.run(a, spotifyState?.now ?? null);
+      spotifyDue = true;
+    },
   };
 
   /** Polls while `hasListeners()` and hands every change to `onChange`. */
