@@ -1735,10 +1735,10 @@ button:disabled {
   color: var(--text-2);
 }
 .cl-ask {
-  max-width: 640px;
+  max-width: 960px;
   margin: 0 auto;
   display: grid;
-  gap: 16px;
+  gap: 12px;
 }
 .cl-ask > p {
   margin: 0;
@@ -1752,8 +1752,10 @@ button:disabled {
   overflow-wrap: anywhere;
   font-size: 14px;
 }
+/* options side by side when there is room, so a landscape phone needs less scrolling */
 .cl-question {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
   gap: 6px;
   margin: 0;
   padding: 0;
@@ -1774,10 +1776,13 @@ button:disabled {
   position: relative;
   display: grid;
   gap: 2px;
+  align-content: start;
+  min-width: 0;
   min-height: 44px;
   padding: 10px 12px;
   border-radius: 10px;
   background: var(--key);
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 .cl-question label.on {
@@ -1797,11 +1802,22 @@ button:disabled {
   font-size: 12px;
   color: var(--text-2);
 }
+/* the answer buttons stay on screen while the options scroll */
 .cl-actions {
+  position: sticky;
+  bottom: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  padding: 8px 0 max(8px, env(safe-area-inset-bottom));
+  background: var(--bg);
 }
 .cl-actions .btn {
-  flex: 1 1 140px;
+  flex: 1 1 160px;
+  min-width: 0;
+  padding: 8px 16px;
+  text-align: center;
+}
+.cl-actions .danger {
+  align-self: auto;
 }
