@@ -1610,6 +1610,7 @@ button:disabled {
   margin: 0 auto;
 }
 .onair-top {
+  width: 100%;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
