@@ -1,19 +1,20 @@
 import type { Item } from "./types";
 import { Title, type Ctx } from "./widgets";
 
-/** Presses Discord's own mute shortcut, so Discord shows the muted icon too. */
-function MuteButton({ ctx, big }: { ctx: Ctx; big?: boolean }) {
+/** Presses Discord's own mute or deafen shortcut, so Discord shows the icon too. */
+function MuteButton({ ctx, big, what = "mute" }: { ctx: Ctx; big?: boolean; what?: "mute" | "deafen" }) {
+  const label = what === "mute" ? ctx.t.discordMute : ctx.t.discordDeafen;
   return (
     <button
-      className={big ? "btn big primary" : "ctl mute"}
-      aria-label={big ? undefined : ctx.t.discordMute}
+      className={big ? `btn big ${what === "mute" ? "primary" : ""}` : "ctl mute"}
+      aria-label={big ? undefined : label}
       onClick={(e) => {
         e.stopPropagation(); // on the grid, the tap is for the button, not for opening the widget
-        ctx.send({ type: "callmute", app: "discord" });
+        ctx.send({ type: "callmute", app: "discord", what });
       }}
     >
-      <i className="ti ti-microphone-off" aria-hidden="true" />
-      {big && ctx.t.discordMute}
+      <i className={`ti ti-${what === "mute" ? "microphone-off" : "headphones-off"}`} aria-hidden="true" />
+      {big && label}
     </button>
   );
 }
@@ -43,7 +44,10 @@ export function OnAirGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
     <>
       <span className="onair-top">
         <Title item={item} />
-        <MuteButton ctx={ctx} />
+        <span className="onair-btns">
+          <MuteButton ctx={ctx} />
+          <MuteButton ctx={ctx} what="deafen" />
+        </span>
       </span>
       <Status ctx={ctx} />
     </>
@@ -55,6 +59,7 @@ export function OnAirFull({ ctx }: { ctx: Ctx }) {
     <div className="onair-full">
       <Status ctx={ctx} big />
       <MuteButton ctx={ctx} big />
+      <MuteButton ctx={ctx} big what="deafen" />
       <p className="w-sub hint">{ctx.t.discordMuteNote}</p>
     </div>
   );

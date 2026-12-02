@@ -190,14 +190,24 @@ export function createSpotify(port: number) {
       return api(method, path, body, false);
     }
     const text = await r.text();
-    const j = text ? (JSON.parse(text) as any) : null;
+    let j: any = null;
+    try {
+      j = text ? JSON.parse(text) : null;
+    } catch {
+      // Spotify sometimes answers with a bot-check page instead of JSON
+      throw new Error(`Spotify ${r.status}: unexpected reply, try again`);
+    }
     if (r.status === 429) throw new Error(`Spotify: too many requests, wait ${r.headers.get("retry-after") ?? "a few"} s`);
     if (!r.ok) throw new Error(j?.error?.message ?? `Spotify ${r.status}`);
     return j;
   }
 
   async function myId() {
-    me ||= (await api("GET", "/me"))?.id ?? "";
+    if (!me) {
+      const profile = await api("GET", "/me");
+      me = profile?.id ?? "";
+      if (!saved.user && me) (saved.user = profile?.display_name || me), await save();
+    }
     return me;
   }
 
@@ -234,7 +244,7 @@ export function createSpotify(port: number) {
       pkce = null;
       if (!p || !code || state !== p.state) throw new Error("This sign-in link expired; start again.");
       await tokenRequest({ grant_type: "authorization_code", code, redirect_uri: redirectUri(port), client_id: saved.clientId!, code_verifier: p.verifier });
-      const profile = await api("GET", "/me");
+      const profile = await api("GET", "/me").catch(() => null); // the grant is saved; a name is nice to have
       me = profile?.id ?? "";
       saved.user = profile?.display_name || me;
       await save();

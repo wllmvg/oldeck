@@ -1,5 +1,5 @@
 import type { Input } from "./actions";
-import { callArgs, consentApp, type CallApp } from "./calls";
+import { callArgs, consentApp, type CallApp, type CallKey } from "./calls";
 import { createClaude, type ClaudeSummary } from "./claude";
 import type { Place } from "./config";
 import { mediaKey, type MediaCommand } from "./keys";
@@ -70,7 +70,7 @@ export interface Live extends Input {
   /** starts a speed test; progress arrives with the state */
   speedtest(): void;
   /** presses the app's own mute shortcut in its window; false when that app has no call open */
-  callMute(app: CallApp): Promise<boolean>;
+  callMute(app: CallApp, what?: CallKey): Promise<boolean>;
   lock(): Promise<void>;
   spotify(a: SpotifyAction): Promise<void>;
 }
@@ -191,7 +191,7 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify) {
     volume: (target, change) =>
       target === "master" ? helper.call<void>("master", { ...change }) : helper.call<void>("session", { pid: target, ...change }),
     speedtest: () => void speed.run(),
-    callMute: (app) => helper.call<boolean>("sendto", callArgs(app)),
+    callMute: (app, what) => helper.call<boolean>("sendto", callArgs(app, what)),
     lock: () => helper.call<void>("lock"),
     async spotify(a) {
       await spotify.run(a, spotifyState?.now ?? null);

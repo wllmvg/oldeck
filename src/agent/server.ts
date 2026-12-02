@@ -1,7 +1,7 @@
 import { join, normalize, sep } from "node:path";
 import QRCode from "qrcode";
 import type { Asks } from "./asks";
-import { isCallApp } from "./calls";
+import { isCallApp, isCallKey } from "./calls";
 import type { ChatLine } from "./claude";
 import { phoneSettingsProblem, type PhoneSettings } from "./config";
 import { hostAllowed, isLoopback, lanAddresses } from "./guard";
@@ -196,9 +196,9 @@ export function startServer(o: AgentOptions) {
             o.live.speedtest();
             return reply(true);
           case "callmute":
-            if (!o.live || !isCallApp(msg.app)) return reply(false, "bad-request");
+            if (!o.live || !isCallApp(msg.app) || (msg.what !== undefined && !isCallKey(msg.what))) return reply(false, "bad-request");
             return attempt(async () => {
-              if (!(await o.live!.callMute(msg.app))) throw new Error("no-call");
+              if (!(await o.live!.callMute(msg.app, msg.what))) throw new Error("no-call");
             });
           case "spotify": {
             const a = parseAction(msg);

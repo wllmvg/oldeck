@@ -130,7 +130,7 @@ describe("server", () => {
     media: async (c) => void asked.push(c),
     volume: async (t, c) => void asked.push([t, c]),
     speedtest: () => void asked.push("speedtest"),
-    callMute: async (app) => (asked.push(app), discordOpen),
+    callMute: async (app, what) => (asked.push(what ? `${app}:${what}` : app), discordOpen),
     lock: async () => {},
     spotify: async (a) => void asked.push(a),
   } satisfies Live;
@@ -202,12 +202,14 @@ describe("server", () => {
     expect(await answer({ type: "volume", reqId: 6, target: "all", volume: 0.3 })).toMatchObject({ ok: false, error: "bad-request" });
     expect(await answer({ type: "speedtest", reqId: 7 })).toMatchObject({ ok: true });
     expect(await answer({ type: "callmute", reqId: 8, app: "discord" })).toMatchObject({ ok: true });
+    expect(await answer({ type: "callmute", reqId: 11, app: "discord", what: "deafen" })).toMatchObject({ ok: true });
+    expect(await answer({ type: "callmute", reqId: 12, app: "discord", what: "camera" })).toMatchObject({ ok: false, error: "bad-request" });
     discordOpen = false;
     expect(await answer({ type: "callmute", reqId: 9, app: "discord" })).toMatchObject({ ok: false, error: "no-call" });
     expect(await answer({ type: "callmute", reqId: 10, app: "skype" })).toMatchObject({ ok: false, error: "bad-request" });
     expect(await answer({ type: "spotify", reqId: 15, action: "seek", ms: 61_000 })).toMatchObject({ ok: true });
     expect(await answer({ type: "spotify", reqId: 16, action: "playUri", uri: "https://evil.example" })).toMatchObject({ ok: false, error: "bad-request" });
-    expect(asked).toEqual(["next", [42, { volume: 0.3 }], "speedtest", "discord", "discord", { action: "seek", ms: 61_000 }]);
+    expect(asked).toEqual(["next", [42, { volume: 0.3 }], "speedtest", "discord", "discord:deafen", "discord", { action: "seek", ms: 61_000 }]);
     expect(await answer({ type: "settings", reqId: 11, settings: { lockAfter: 30 } })).toMatchObject({ ok: true });
     expect(settings).toEqual({ followApp: true, lockAfter: 30 });
     expect(await answer({ type: "settings", reqId: 12, settings: { lockAfter: 7 } })).toMatchObject({ ok: false, error: "bad-request" });

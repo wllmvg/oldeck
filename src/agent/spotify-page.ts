@@ -8,7 +8,7 @@ export function spotifyPage(o: { spotify: Spotify; port: number; spanish: boolea
   const { spotify } = o;
   const redirect = redirectUri(o.port);
   const steps = spotify.connected()
-    ? `<p class="ok">${s("Conectado como", "Connected as")} <b>${esc(spotify.user())}</b>. ${s("Ya puedes usar la página de Spotify en el panel.", "The Spotify page on the panel is ready.")}</p>
+    ? `<p class="ok">${spotify.user() ? `${s("Conectado como", "Connected as")} <b>${esc(spotify.user())}</b>.` : s("Conectado.", "Connected.")} ${s("Ya puedes usar la página de Spotify en el panel.", "The Spotify page on the panel is ready.")}</p>
 <form method="post" action="/spotify/disconnect"><button class="ghost">${s("Desconectar", "Disconnect")}</button></form>`
     : `<ol>
 <li>${s("Abre", "Open")} <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer">developer.spotify.com/dashboard</a> ${s("e inicia sesión con tu cuenta de Spotify.", "and sign in with your Spotify account.")}</li>
