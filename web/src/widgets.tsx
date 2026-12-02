@@ -3,13 +3,16 @@ import type { PressResult } from "./agent";
 import type { Strings } from "./i18n";
 import { OnAirFull, OnAirGlance } from "./onair";
 import { SpeedFull, SpeedGlance, SystemFull, SystemGlance, WeatherFull, WeatherGlance } from "./monitor";
-import type { Item, LiveState, MediaInfo } from "./types";
+import { ClaudeFull, ClaudeGlance } from "./claude";
+import type { Ask, Item, LiveState, MediaInfo } from "./types";
 
 /** What every widget gets: texts, the PC's live state and a way to ask the PC for something. */
 export interface Ctx {
   t: Strings;
   locale: string;
   live: LiveState | null;
+  /** Claude Code prompts waiting for an answer */
+  asks: Ask[];
   send: (msg: object) => Promise<PressResult>;
 }
 
@@ -37,6 +40,7 @@ export function Glance({ item, ctx }: { item: Item; ctx: Ctx }) {
   if (item.widget === "weather") return <WeatherGlance item={item} ctx={ctx} />;
   if (item.widget === "speedtest") return <SpeedGlance item={item} ctx={ctx} />;
   if (item.widget === "onair") return <OnAirGlance item={item} ctx={ctx} />;
+  if (item.widget === "claude") return <ClaudeGlance item={item} ctx={ctx} />;
   if (item.widget === "nowplaying") {
     const m = ctx.live?.media;
     return (
@@ -84,6 +88,7 @@ export function Full({ item, ctx }: { item: Item; ctx: Ctx }) {
   if (item.widget === "weather") return <WeatherFull ctx={ctx} />;
   if (item.widget === "speedtest") return <SpeedFull ctx={ctx} />;
   if (item.widget === "onair") return <OnAirFull ctx={ctx} />;
+  if (item.widget === "claude") return <ClaudeFull ctx={ctx} />;
   if (item.widget === "nowplaying") {
     const m = ctx.live?.media;
     return (

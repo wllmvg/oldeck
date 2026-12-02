@@ -2,7 +2,7 @@ import { readJson, writeJson } from "./config";
 import { MEDIA_COMMANDS, parseCombo, type MediaCommand } from "./keys";
 
 export const CATEGORIES = ["app", "system", "media", "ai", "home", "game"] as const;
-export const WIDGETS = ["clock", "nowplaying", "mixer", "system", "weather", "speedtest", "onair"] as const;
+export const WIDGETS = ["clock", "nowplaying", "mixer", "system", "weather", "speedtest", "onair", "claude"] as const;
 export const MAX_TEXT = 2000;
 export const MAX_STEPS = 30;
 export const MAX_DELAY_MS = 10_000;
@@ -214,6 +214,17 @@ export function defaultLayout(spanish: boolean): Layout {
           widget("speedtest", "speedtest", 7, 1, 2, 1, s("Velocidad", "Speed test"), "gauge"),
           keys("monitor-taskmgr", 7, 2, s("Tareas", "Task Manager"), "activity", "system", "ctrl+shift+esc"),
           open("monitor-settings", 8, 2, s("Energía", "Power"), "battery-charging", "system", "ms-settings:powersleep"),
+        ],
+      },
+      {
+        id: "claude",
+        name: "Claude",
+        icon: "sparkles",
+        apps: ["windowsterminal", "claude"],
+        items: [
+          widget("claude-code", "claude", 1, 1, 4, 3, "Claude Code", "sparkles"),
+          open("claude-web", 5, 1, "claude.ai", "world", "ai", "https://claude.ai"),
+          open("claude-terminal", 6, 1, "Terminal", "terminal-2", "ai", "wt"),
         ],
       },
       {

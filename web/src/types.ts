@@ -8,3 +8,5 @@ export interface Me {
 }
 export type { AudioSession, LiveState, MediaInfo } from "../../src/agent/live";
 export type { PhoneSettings } from "../../src/agent/config";
+export type { ChatLine, ClaudeSummary, Usage } from "../../src/agent/claude";
+export type { Ask } from "../../src/agent/asks";

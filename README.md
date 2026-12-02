@@ -33,11 +33,26 @@ El botón de engranaje del panel abre los ajustes:
 
 El widget **On Air** muestra qué apps usan el micrófono, con los mismos datos que el indicador de Windows. Su botón silencia Discord con el atajo de Discord (`ctrl+shift+m`): trae su ventana al frente un instante y devuelve el foco. Tocarlo otra vez quita el silencio.
 
+## Claude Code
+
+El widget **Claude Code** lee las transcripciones de `~/.claude/projects` en este PC:
+
+- las sesiones recientes y, al abrir una, su conversación en vivo;
+- los tokens de la ventana de 5 horas actual, con la hora en que reinicia, y los de los últimos 7 días. Es un estimado: Claude no publica el límite exacto, así que no hay porcentaje.
+
+Para responder desde el teléfono los permisos (Permitir / Denegar) y las preguntas de opción múltiple, activa el hook una vez:
+
+```powershell
+bun run claude-hooks:on
+```
+
+Agrega un hook `PermissionRequest` a `~/.claude/settings.json` y guarda antes una copia en `settings.json.oldeck-backup`. Desde entonces, cada pedido de permiso aparece en el teléfono durante 90 segundos. Si nadie responde, si tocas **Responder en el PC** o si el agente no está corriendo, Claude Code pregunta en el PC como siempre. Para quitarlo: `bun run claude-hooks:off`.
+
 ## Si el teléfono no conecta
 
 | Síntoma | Causa y solución |
 |---|---|
-| "localhost rechazó la conexión" en el teléfono | En el teléfono, `localhost` es el propio teléfono. Usa la dirección con IP que muestra la consola (por ejemplo `http://192.168.20.55:7420`) o escanea el QR. La página `http://localhost:7420/pair` solo se abre en el PC. |
+| "localhost rechazó la conexión" en el teléfono | En el teléfono, `localhost` es el propio teléfono. Usa la dirección con IP que muestra la consola (por ejemplo `http://192.168.1.20:7420`) o escanea el QR. La página `http://localhost:7420/pair` solo se abre en el PC. |
 | La página no carga o tarda y falla | El firewall de Windows bloquea el puerto. Revisa el tipo de red en Configuración → Red e Internet → Wi‑Fi → *tu red* → Tipo de perfil de red: en casa debe ser **Privada**. Luego permite a `bun` en redes privadas con la regla de abajo. |
 | Funcionaba y dejó de funcionar tras cambiar la red a Privada | Cuando Windows preguntó la primera vez, `bun.exe` solo se permitió en redes **Públicas**. Crea la regla de abajo para redes privadas. |
 | El QR apunta a una IP `169.254.x.x` | Es un adaptador sin configurar. El agente ya las ignora; si aun así pasa, conecta el PC al Wi‑Fi antes de arrancar oldeck. |

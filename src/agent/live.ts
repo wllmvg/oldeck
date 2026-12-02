@@ -1,5 +1,6 @@
 import type { Input } from "./actions";
 import { callArgs, consentApp, type CallApp } from "./calls";
+import { createClaude, type ClaudeSummary } from "./claude";
 import type { Place } from "./config";
 import { mediaKey, type MediaCommand } from "./keys";
 import { createSensors, type Gpu } from "./sensors";
@@ -47,6 +48,8 @@ export interface LiveState {
   foreground: string | null;
   /** apps using the microphone right now */
   onAir: { mic: string[] };
+  /** recent Claude Code sessions and the usage estimate; null until the first read */
+  claude: ClaudeSummary | null;
 }
 export type VolumeTarget = "master" | number;
 export interface VolumeChange {
@@ -107,8 +110,12 @@ export function createLive(helper: WinHelper, place: Place) {
   const sensors = createSensors();
   const weather = createWeather(place);
   const speed = createSpeedTest(() => void live.refresh());
+  const claude = createClaude();
+  let claudeState: ClaudeSummary | null = null;
 
   async function poll() {
+    // transcripts every 7th poll (about 10 s); a slow read never holds up the rest
+    if (tick % 7 === 0) claude.summary().then((c) => void (claudeState = c)).catch((e) => console.error(`[claude] ${e.message}`));
     // temperatures every other poll: nvidia-smi is a process start each time
     const [raw] = await Promise.all([
       helper.call<any>("state"),
@@ -140,6 +147,7 @@ export function createLive(helper: WinHelper, place: Place) {
       speed: speed.state(),
       foreground: typeof raw.fg === "string" ? raw.fg : null,
       onAir: { mic: apps(raw.mic) },
+      claude: claudeState,
     };
     if (JSON.stringify(next) !== JSON.stringify(current)) {
       current = next;
@@ -147,7 +155,8 @@ export function createLive(helper: WinHelper, place: Place) {
     }
   }
 
-  const live: Live = {
+  const live: Live & { chat: typeof claude.chat } = {
+    chat: claude.chat,
     state: () => current,
     art: () => art,
     refresh() {

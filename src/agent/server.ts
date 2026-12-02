@@ -1,6 +1,8 @@
 import { join, normalize, sep } from "node:path";
 import QRCode from "qrcode";
+import type { Asks } from "./asks";
 import { isCallApp } from "./calls";
+import type { ChatLine } from "./claude";
 import { phoneSettingsProblem, type PhoneSettings } from "./config";
 import { hostAllowed, isLoopback, lanAddresses } from "./guard";
 import { MEDIA_COMMANDS } from "./keys";
@@ -25,6 +27,8 @@ export interface AgentOptions {
   setSettings: (patch: Partial<PhoneSettings>) => Promise<void>;
   /** a phone (not the PC's own browser) opened or closed its connection */
   phones?: { connected(): void; disconnected(): void };
+  /** Claude Code prompts waiting for a phone, the secret the hook proves itself with, and session transcripts */
+  claude?: { asks: Asks; hookToken: string; chat: (id: string) => Promise<ChatLine[] | null> };
 }
 
 const MAX_LAYOUT_BYTES = 1_000_000;
@@ -62,6 +66,7 @@ export function startServer(o: AgentOptions) {
       const path = new URL(req.url).pathname;
       const device = o.pairing.find(readCookie(req.headers.get("cookie")));
 
+      const local = isLoopback(server.requestIP(req)?.address);
       if (path === "/pair") {
         if (!isLoopback(server.requestIP(req)?.address)) return text("forbidden: open this page on the computer", 403);
         return new Response(await pairPage(o), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
@@ -74,9 +79,18 @@ export function startServer(o: AgentOptions) {
         if (!token) return json({ error: "bad-pin" }, 401);
         return json({ ok: true }, 200, { "set-cookie": `${COOKIE}=${token}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict` });
       }
+      if (path === "/api/claude/hook") {
+        // only the hook script on this PC, which read the secret from the data folder
+        if (!o.claude || !local || req.method !== "POST" || req.headers.get("x-oldeck-token") !== o.claude.hookToken) return json({ error: "forbidden" }, 403);
+        if (Number(req.headers.get("content-length") ?? 0) > MAX_LAYOUT_BYTES) return json({ error: "too-big" }, 413);
+        const body = await req.json().catch(() => null);
+        // nobody to ask: Claude Code asks on the PC right away
+        if (server.subscriberCount("all") === 0) return json({ decision: null });
+        server.timeout(req, 0); // the answer can take a while
+        return json({ decision: await o.claude.asks.wait(body, req.signal) });
+      }
       if (path === "/api/me") return json({ paired: !!device, pcName: o.pcName, lang: o.lang });
       // the editor runs on the PC itself, which can read the PIN anyway, so loopback needs no pairing there
-      const local = isLoopback(server.requestIP(req)?.address);
       if (path === "/edit" && !local) return text("forbidden: open the editor on the computer", 403);
       if (path === "/api/layout" && (device || local)) {
         if (req.method === "GET") return json(o.getLayout());
@@ -97,6 +111,10 @@ export function startServer(o: AgentOptions) {
           // the URL carries a version, so a cover can be cached for good
           return art ? new Response(art.bytes, { headers: { "content-type": art.type, "cache-control": "private, max-age=86400" } }) : json({ error: "no-art" }, 404);
         }
+        if (path === "/api/claude/chat") {
+          const lines = await o.claude?.chat(new URL(req.url).searchParams.get("id") ?? "");
+          return lines ? json({ lines }) : json({ error: "not-found" }, 404);
+        }
         if (path === "/ws") return server.upgrade(req, { data: { deviceId: device.id, local } }) ? undefined : text("websocket expected", 400);
         return json({ error: "not-found" }, 404);
       }
@@ -107,6 +125,7 @@ export function startServer(o: AgentOptions) {
         ws.subscribe("all");
         if (!ws.data.local) o.phones?.connected();
         ws.send(JSON.stringify({ type: "settings", settings: o.settings() }));
+        if (o.claude) ws.send(JSON.stringify({ type: "asks", asks: o.claude.asks.list() }));
         const state = o.live?.state();
         if (state) ws.send(JSON.stringify({ type: "state", state }));
         o.live?.refresh();
@@ -155,6 +174,8 @@ export function startServer(o: AgentOptions) {
             return attempt(async () => {
               if (!(await o.live!.callMute(msg.app))) throw new Error("no-call");
             });
+          case "claude.answer":
+            return o.claude?.asks.answer(msg.id, msg) ? reply(true) : reply(false, "gone");
           case "settings": {
             const patch = { followApp: msg.settings?.followApp, lockAfter: msg.settings?.lockAfter };
             if (phoneSettingsProblem(patch)) return reply(false, "bad-request");

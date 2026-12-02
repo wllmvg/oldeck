@@ -10,6 +10,8 @@
     "start": "vite build && bun src/agent/index.ts",
     "autostart:on": "bun src/agent/index.ts --autostart-on",
     "autostart:off": "bun src/agent/index.ts --autostart-off",
+    "claude-hooks:on": "bun src/agent/index.ts --claude-hooks-on",
+    "claude-hooks:off": "bun src/agent/index.ts --claude-hooks-off",
     "test": "bun test",
     "typecheck": "tsc --noEmit"
   },

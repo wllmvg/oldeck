@@ -3,7 +3,11 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import QRCode from "qrcode";
 import { runAction } from "./actions";
+import { randomBytes } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import { createAsks } from "./asks";
 import { setAutostart } from "./autostart";
+import { setClaudeHooks } from "./claude-hooks";
 import { createAwayLock } from "./away";
 import { createLive } from "./live";
 import { WinHelper } from "./win/helper";
@@ -19,6 +23,12 @@ if (arg === "--autostart-on" || arg === "--autostart-off") {
   process.exit(0);
 }
 
+if (arg === "--claude-hooks-on" || arg === "--claude-hooks-off") {
+  const path = await setClaudeHooks(arg === "--claude-hooks-on");
+  console.log(arg === "--claude-hooks-on" ? `Claude Code now asks the phone first (${path}).` : `Claude Code no longer asks the phone (${path}).`);
+  process.exit(0);
+}
+
 const settings = await loadSettings();
 let phoneSettings: PhoneSettings = { followApp: settings.followApp, lockAfter: settings.lockAfter };
 const spanish = settings.lang === "es" || (settings.lang === "auto" && Intl.DateTimeFormat().resolvedOptions().locale.startsWith("es"));
@@ -27,6 +37,12 @@ const report = (errors: string[]) => console.error(`layout.json has problems, se
 let { layout, errors } = await loadLayout(spanish);
 if (errors.length) report(errors);
 const pairing = await Pairing.load();
+
+// a fresh secret each start: the hook script reads it from the data folder, a web page can't
+const hookToken = randomBytes(24).toString("hex");
+await mkdir(dataDir(), { recursive: true });
+await writeFile(join(dataDir(), "hook-token"), hookToken);
+const asks = createAsks((list) => server.publish("all", JSON.stringify({ type: "asks", asks: list })), spanish ? "Denegado desde el teléfono." : "Denied from the phone.");
 
 const helper = new WinHelper();
 const { live, start: startLive } = createLive(helper, settings.weather);
@@ -54,6 +70,7 @@ const server = startServer({
     phoneSettings = { ...phoneSettings, ...patch };
     server.publish("all", JSON.stringify({ type: "settings", settings: phoneSettings }));
   },
+  claude: { asks, hookToken, chat: live.chat },
   phones: createAwayLock(() => live.lock(), () => phoneSettings.lockAfter * 1000),
 });
 startLive(

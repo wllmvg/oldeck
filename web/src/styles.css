@@ -1587,3 +1587,221 @@ button:disabled {
   justify-content: space-between;
   gap: 8px;
 }
+
+/* ---------- claude code ---------- */
+.cl-window {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 auto;
+}
+.cl-window .meter-bar {
+  margin-top: 4px;
+}
+.cl-waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--cat-ai);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+}
+.cl-mini {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.cl-mini li {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cl-mini b {
+  color: var(--text);
+  font-weight: 500;
+}
+.cl-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #333;
+  vertical-align: middle;
+  flex: none;
+}
+.cl-dot.on {
+  background: var(--ok);
+}
+.cl-dot.ask {
+  background: var(--cat-ai);
+}
+.cl-full {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) 2fr;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 12px;
+}
+.cl-usage {
+  grid-column: 1;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--key);
+}
+.cl-usage h2 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.cl-usage p {
+  margin: 8px 0 0;
+}
+.cl-sessions {
+  grid-column: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+}
+.cl-sessions button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  text-align: left;
+}
+.cl-sessions button.on {
+  background: var(--key);
+}
+.cl-sessions button span:last-child {
+  display: grid;
+  min-width: 0;
+}
+.cl-sessions b,
+.cl-sessions small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cl-sessions b {
+  font-size: 13px;
+  font-weight: 500;
+}
+.cl-sessions small {
+  font-size: 11px;
+  color: var(--text-2);
+}
+.cl-chat {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 4px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cl-line {
+  margin: 0;
+  max-width: 85%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.cl-line.user {
+  align-self: flex-end;
+  padding: 8px 12px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--accent-bg);
+}
+.cl-line.tool {
+  display: flex;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.cl-ask {
+  max-width: 640px;
+  margin: 0 auto;
+  display: grid;
+  gap: 16px;
+}
+.cl-ask > p {
+  margin: 0;
+}
+.cl-detail {
+  margin: 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--key);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.cl-question {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.cl-question legend {
+  display: grid;
+  margin-bottom: 6px;
+  font-weight: 500;
+}
+.cl-question legend small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-2);
+}
+.cl-question label {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--key);
+  cursor: pointer;
+}
+.cl-question label.on {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.cl-question label:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.cl-question input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  cursor: pointer;
+}
+.cl-question small {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.cl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cl-actions .btn {
+  flex: 1 1 140px;
+}

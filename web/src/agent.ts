@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { LiveState, PhoneSettings } from "./types";
+import type { Ask, LiveState, PhoneSettings } from "./types";
 
 export type PressResult = { ok: boolean; error?: string };
 const TIMEOUT_MS = 6000;
@@ -10,6 +10,7 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
   const [online, setOnline] = useState(false);
   const [live, setLive] = useState<LiveState | null>(null);
   const [settings, setSettings] = useState<PhoneSettings | null>(null);
+  const [asks, setAsks] = useState<Ask[]>([]);
   const ws = useRef<WebSocket | null>(null);
   const pending = useRef(new Map<number, (r: PressResult) => void>());
   const cb = useRef({ onLayout, onUnpaired });
@@ -33,10 +34,12 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
           pending.current.delete(msg.reqId);
         } else if (msg.type === "state") setLive(msg.state);
         else if (msg.type === "settings") setSettings(msg.settings);
+        else if (msg.type === "asks") setAsks(msg.asks);
         else if (msg.type === "layout") cb.current.onLayout();
       };
       s.onclose = async () => {
         setOnline(false);
+        setAsks([]); // the agent sends the current ones again on reconnect
         for (const resolve of pending.current.values()) resolve({ ok: false, error: "offline" });
         pending.current.clear();
         if (stop) return;
@@ -72,5 +75,5 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
       s.send(JSON.stringify({ ...msg, reqId }));
     });
 
-  return { online, live, settings, send };
+  return { online, live, settings, asks, send };
 }

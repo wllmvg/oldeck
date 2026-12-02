@@ -3,7 +3,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runAction } from "../src/agent/actions";
+import { createAsks } from "../src/agent/asks";
 import { createAwayLock } from "../src/agent/away";
+import { chatFrom, describe as describeSession, usageFrom } from "../src/agent/claude";
+import { withHook } from "../src/agent/claude-hooks";
 import { consentApp } from "../src/agent/calls";
 import type { PhoneSettings } from "../src/agent/config";
 import { hostAllowed } from "../src/agent/guard";
@@ -130,6 +133,7 @@ describe("server", () => {
     lock: async () => {},
   } satisfies Live;
   let discordOpen = true;
+  const asks = createAsks(() => {}, "no", 2000);
   let settings: PhoneSettings = { followApp: true, lockAfter: 0 };
   let pairing: Pairing;
   let server: ReturnType<typeof startServer>;
@@ -147,6 +151,7 @@ describe("server", () => {
       run: async (a) => void ran.push(a),
       saveLayout,
       live,
+      claude: { asks, hookToken: "secret", chat: async (id) => (id === "s1" ? [{ id: "1", role: "user", text: "hola" }] : null) },
       settings: () => settings,
       setSettings: async (patch) => {
         settings = { ...settings, ...patch };
@@ -215,6 +220,12 @@ describe("server", () => {
     expect((await put(defaultLayout(false))).status).toBe(200);
     expect((await Bun.file(join(dir, "layout.json")).json()).pages[0].name).toBe("Home");
   });
+  test("the Claude Code hook needs the secret, and with no phone open it gets no answer", async () => {
+    const hook = (token: string) =>
+      fetch(`${base}/api/claude/hook`, { method: "POST", headers: { "content-type": "application/json", "x-oldeck-token": token }, body: JSON.stringify({ tool_name: "Bash", tool_input: { command: "ls" } }) });
+    expect((await hook("guess")).status).toBe(403);
+    expect(await (await hook("secret")).json()).toEqual({ decision: null });
+  });
   test("/pair is for the computer only", async () => {
     // fetch from this process is loopback, so the page renders and carries the PIN
     const page = await (await fetch(`${base}/pair`)).text();
@@ -277,6 +288,71 @@ describe("context and security", () => {
     expect(validateLayout(l)[0]).toContain("apps");
     l.pages[0]!.apps = ["code", "windowsterminal"];
     expect(validateLayout(l)).toEqual([]);
+  });
+});
+
+describe("claude code", () => {
+  const bash = { session_id: "s", cwd: "C:/code/oldeck", tool_name: "Bash", tool_input: { command: "rm -rf dist", description: "Remove dist" } };
+  const question = {
+    tool_name: "AskUserQuestion",
+    tool_input: { questions: [{ question: "Which?", header: "Pick", multiSelect: false, options: [{ label: "A" }, { label: "B" }] }] },
+  };
+  test("a phone answers a permission prompt, and only once", async () => {
+    let shown: unknown[] = [];
+    const asks = createAsks((l) => (shown = l), "Denied", 1000);
+    const waiting = asks.wait(bash);
+    expect(shown).toMatchObject([{ project: "oldeck", tool: "Bash", detail: "Bash · Remove dist" }]);
+    const id = (shown[0] as any).id;
+    expect(asks.answer(id, { behavior: "maybe" })).toBeFalse();
+    expect(asks.answer(id, { behavior: "deny" })).toBeTrue();
+    expect(await waiting).toEqual({ behavior: "deny", message: "Denied" });
+    expect(asks.answer(id, { behavior: "allow" })).toBeFalse();
+    expect(shown).toEqual([]);
+  });
+  test("questions need one of their own options, and the PC can take over", async () => {
+    let shown: any[] = [];
+    const asks = createAsks((l) => (shown = l), "Denied", 1000);
+    const q = asks.wait(question);
+    expect(asks.answer(shown[0].id, { behavior: "allow", answers: { "Which?": ["C"] } })).toBeFalse();
+    expect(asks.answer(shown[0].id, { behavior: "allow", answers: { "Which?": ["A", "B"] } })).toBeFalse(); // single choice
+    expect(asks.answer(shown[0].id, { behavior: "allow", answers: { "Which?": ["B"] } })).toBeTrue();
+    expect(await q).toEqual({ behavior: "allow", updatedInput: { ...question.tool_input, answers: { "Which?": "B" } } });
+    const pc = asks.wait(bash);
+    asks.answer(shown[0].id, { behavior: "pc" });
+    expect(await pc).toBeNull();
+    expect(await createAsks(() => {}, "x", 20).wait(bash)).toBeNull(); // nobody answered
+  });
+  test("installs and removes only its own hook", () => {
+    const mine = { type: "command", command: "bun", args: ["C:/x/src/agent/claude-hook.ts"] };
+    const other = { matcher: "Bash", hooks: [{ type: "command", command: "audit.sh" }] };
+    const on = withHook({ model: "opus", hooks: { PermissionRequest: [other] } }, true);
+    expect(on.model).toBe("opus");
+    expect(on.hooks.PermissionRequest).toHaveLength(2);
+    expect(withHook(withHook(on, true), true).hooks.PermissionRequest).toHaveLength(2); // never twice
+    expect(withHook(on, false)).toEqual({ model: "opus", hooks: { PermissionRequest: [other] } });
+    expect(withHook({ hooks: { PermissionRequest: [{ matcher: "*", hooks: [mine] }] } }, false)).toEqual({});
+  });
+  test("usage falls into 5-hour windows that start on the hour", () => {
+    const h = 3_600_000;
+    const at = (hours: number, tokens = 10) => ({ t: Date.UTC(2026, 0, 1) + hours * h, tokens });
+    // 9:30 opens 9:00-14:00; 15:10 opens 15:00-20:00
+    const u = usageFrom([at(9.5), at(13), at(15.2, 5), at(16, 7)], Date.UTC(2026, 0, 1) + 17 * h);
+    expect(u.block).toEqual({ start: Date.UTC(2026, 0, 1) + 15 * h, resetAt: Date.UTC(2026, 0, 1) + 20 * h, tokens: 12, messages: 2 });
+    expect(u.week).toEqual({ tokens: 32, messages: 4 });
+    expect(usageFrom([at(9.5)], Date.UTC(2026, 0, 1) + 15 * h).block).toBeNull();
+  });
+  test("reads a transcript as a chat and names it", () => {
+    const lines = [
+      { type: "user", uuid: "u1", cwd: "C:/code/oldeck", message: { content: "<command-name>/review</command-name>" } },
+      { type: "user", uuid: "u2", message: { content: "arregla el bug" } },
+      { type: "user", uuid: "u3", isMeta: true, message: { content: [{ type: "text", text: "skill text" }] } },
+      { type: "assistant", uuid: "a1", message: { content: [{ type: "thinking" }, { type: "text", text: "Listo." }, { type: "tool_use", name: "Bash", input: { command: "bun test" } }] } },
+      { type: "user", uuid: "u4", message: { content: [{ type: "tool_result", content: "ok" }] } },
+      { type: "custom-title", customTitle: "Bug del panel" },
+    ].map((o) => JSON.stringify(o));
+    expect(chatFrom(lines).map((l) => [l.role, l.text])).toEqual([["user", "/review"], ["user", "arregla el bug"], ["assistant", "Listo."], ["tool", "Bash · bun test"]]);
+    expect(describeSession(lines, [])).toEqual({ title: "Bug del panel", project: "oldeck" });
+    expect(describeSession(lines.slice(1, 2), []).title).toBe("arregla el bug");
   });
 });
 

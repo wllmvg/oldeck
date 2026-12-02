@@ -7,6 +7,7 @@ import { useEditor } from "./edit/useEditor";
 import { Sheet, type SheetContent } from "./PluginView";
 import { fullscreenOnTouch, RotateGate } from "./Orientation";
 import { Settings } from "./Settings";
+import { AskView } from "./claude";
 import { Tile } from "./Tile";
 import { Full, type Ctx } from "./widgets";
 import type { Item, Layout } from "./types";
@@ -31,7 +32,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
   useEffect(() => {
     loadLayout();
   }, [loadLayout]);
-  const { online, live, settings, send } = useAgent(loadLayout, onUnpaired);
+  const { online, live, settings, asks, send } = useAgent(loadLayout, onUnpaired);
 
   const say = (msg: string, ok = false) => {
     setToast({ msg, ok });
@@ -65,13 +66,13 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
   const request = async (msg: object, what: string): Promise<PressResult> => {
     const r = await send(msg);
     if (!r.ok) {
-      const known: Record<string, string> = { "no-action": t.noAction, timeout: t.timeout, offline: t.offline, "no-call": t.noCall };
+      const known: Record<string, string> = { "no-action": t.noAction, timeout: t.timeout, offline: t.offline, "no-call": t.noCall, gone: t.answered };
       say(known[r.error ?? ""] ?? `${t.failed}: ${what}. ${r.error ?? ""}`);
     }
     return r;
   };
   const onPress = (item: Item) => request({ type: "press", itemId: item.id }, item.label);
-  const ctx: Ctx = { t, locale, live, send: (msg) => request(msg, t.control) };
+  const ctx: Ctx = { t, locale, live, asks, send: (msg) => request(msg, t.control) };
 
   const down = (e: PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -116,7 +117,11 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
       ed.end();
     }
   };
-  const sheet: SheetContent | null = plugin
+  // a Claude Code prompt comes first: Claude is waiting on it
+  const ask = asks[0];
+  const sheet: SheetContent | null = ask
+    ? { title: ask.questions ? t.askQuestion : t.askTitle, icon: "sparkles", body: <AskView key={ask.id} ask={ask} t={t} send={ctx.send} /> }
+    : plugin
     ? { title: plugin.label, icon: plugin.icon, body: <Full item={plugin} ctx={ctx} /> }
     : ed.item
       ? {
@@ -227,6 +232,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
         content={sheet}
         back={t.back}
         onClose={() => {
+          if (ask) return void ctx.send({ type: "claude.answer", id: ask.id, behavior: "pc" });
           setPlugin(null);
           setShowSettings(false);
           ed.select(null);
