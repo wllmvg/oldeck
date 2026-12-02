@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.log
+.impeccable/review/
+.impeccable/*.cache.json
+.impeccable/config.local.json
+PRODUCT.md
+REQUISITOS.md

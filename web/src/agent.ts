@@ -1,0 +1,70 @@
+import { useEffect, useRef, useState } from "react";
+
+export type PressResult = { ok: boolean; error?: string };
+const TIMEOUT_MS = 6000;
+let lastReqId = 0;
+
+/** One WebSocket to the agent, reconnecting with backoff. `onLayout` fires when layout.json changed on the PC. */
+export function useAgent(onLayout: () => void, onUnpaired: () => void) {
+  const [online, setOnline] = useState(false);
+  const ws = useRef<WebSocket | null>(null);
+  const pending = useRef(new Map<number, (r: PressResult) => void>());
+  const cb = useRef({ onLayout, onUnpaired });
+  cb.current = { onLayout, onUnpaired };
+
+  useEffect(() => {
+    let stop = false;
+    let delay = 500;
+    let retry: ReturnType<typeof setTimeout>;
+    const open = () => {
+      const s = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+      ws.current = s;
+      s.onopen = () => {
+        delay = 500;
+        setOnline(true);
+      };
+      s.onmessage = (e) => {
+        const msg = JSON.parse(e.data);
+        if (msg.type === "result") {
+          pending.current.get(msg.reqId)?.({ ok: msg.ok, error: msg.error });
+          pending.current.delete(msg.reqId);
+        } else if (msg.type === "layout") cb.current.onLayout();
+      };
+      s.onclose = async () => {
+        setOnline(false);
+        for (const resolve of pending.current.values()) resolve({ ok: false, error: "offline" });
+        pending.current.clear();
+        if (stop) return;
+        // a refused upgrade looks like any close; ask whether this phone is still paired
+        const me = await fetch("/api/me").then((r) => r.json()).catch(() => null);
+        if (me && !me.paired) return cb.current.onUnpaired();
+        retry = setTimeout(open, delay);
+        delay = Math.min(delay * 2, 5000);
+      };
+    };
+    open();
+    return () => {
+      stop = true;
+      clearTimeout(retry);
+      ws.current?.close();
+    };
+  }, []);
+
+  const press = (itemId: string) =>
+    new Promise<PressResult>((resolve) => {
+      const s = ws.current;
+      if (!s || s.readyState !== WebSocket.OPEN) return resolve({ ok: false, error: "offline" });
+      const reqId = ++lastReqId;
+      const timer = setTimeout(() => {
+        pending.current.delete(reqId);
+        resolve({ ok: false, error: "timeout" });
+      }, TIMEOUT_MS);
+      pending.current.set(reqId, (r) => {
+        clearTimeout(timer);
+        resolve(r);
+      });
+      s.send(JSON.stringify({ type: "press", reqId, itemId }));
+    });
+
+  return { online, press };
+}
