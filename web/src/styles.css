@@ -2422,3 +2422,136 @@ button:disabled {
   background: var(--err);
   color: #000;
 }
+
+/* ---------- network ---------- */
+.nt-glance {
+  margin-top: auto;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.nt-big {
+  display: flex;
+  gap: 20px;
+}
+.nt-big > span {
+  display: grid;
+}
+.nt-big b {
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.bad {
+  color: var(--err);
+}
+.nt-chart {
+  display: block;
+  width: 100%;
+  height: 60px;
+  overflow: visible;
+}
+.nt-chart path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.nt-internet {
+  stroke: var(--accent);
+}
+.nt-router {
+  stroke: #6b6b6b;
+}
+.nt-lost {
+  stroke: var(--err);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.nt-wifi {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nt-full {
+  height: 100%;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  gap: 12px;
+}
+.nt-chart-box {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+}
+.nt-chart-box .nt-chart {
+  height: 120px;
+}
+.nt-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.nt-legend > span:last-child {
+  margin-left: auto;
+}
+.nt-key {
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+}
+.nt-key.internet {
+  background: var(--accent);
+}
+.nt-key.router {
+  background: #6b6b6b;
+  margin-left: 10px;
+}
+.nt-stats {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--key);
+  min-width: 0;
+}
+.nt-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.nt-name small {
+  margin-left: auto;
+}
+.nt-stats > b {
+  font-size: 26px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.nt-stats dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  font-size: 13px;
+}
+.nt-stats dt {
+  color: var(--text-2);
+}
+.nt-stats dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.nt-rates {
+  display: grid;
+  gap: 2px;
+  font-size: 18px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}

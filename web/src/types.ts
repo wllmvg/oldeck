@@ -13,4 +13,5 @@ export type { Ask } from "../../src/agent/asks";
 export type { DiscordMember, DiscordState } from "../../src/agent/discord";
 export type { SteamDownload, SteamFriend, SteamState } from "../../src/agent/steam";
 export type { Drive, Storage } from "../../src/agent/live";
+export type { NetState, PingStats, Wifi } from "../../src/agent/net";
 export type { Lyrics, Playing, PlaylistInfo, SpotifyState, Track as SpotifyTrack } from "../../src/agent/spotify";

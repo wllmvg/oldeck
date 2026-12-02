@@ -18,6 +18,7 @@ import { defaultLayout, saveLayout, validateLayout, type Action } from "../src/a
 import { addKey, minGrid, place, removePage } from "../web/src/edit/ops";
 import { COOKIE, MAX_TRIES, Pairing, readCookie } from "../src/agent/pairing";
 import { storageFrom, systemFrom, type Live } from "../src/agent/live";
+import { statsFrom, wifiFrom } from "../src/agent/net";
 import { cpuTempFrom } from "../src/agent/sensors";
 import { parseVolume, startServer } from "../src/agent/server";
 
@@ -433,6 +434,19 @@ describe("monitor", () => {
     ] }] }] };
     expect(cpuTempFrom(tree)).toBe(57.5);
     expect(cpuTempFrom({ Text: "Sensor", Children: [] })).toBeNull();
+  });
+});
+
+describe("network", () => {
+  test("latency, jitter and loss over the last minute", () => {
+    const s = statsFrom("1.1.1.1", [10, 20, null, 30]);
+    expect(s).toMatchObject({ last: 30, avg: 20, jitter: 10, loss: 0.25 });
+    expect(statsFrom("x", [null])).toMatchObject({ last: null, avg: null, jitter: null, loss: 1 });
+  });
+  test("reads the Wi-Fi from netsh in any language", () => {
+    const es = ["    Nombre  : Wi-Fi", "    BSSID   : aa:bb", "    SSID    : Casa 5G", "    Banda   : 5 GHz", "    Velocidad de recepción (Mbps)   : 650", "    Señal   : 95% "].join(String.fromCharCode(13, 10));
+    expect(wifiFrom(es)).toEqual({ ssid: "Casa 5G", signal: 95, band: "5 GHz", rate: 650 });
+    expect(wifiFrom("There is no wireless interface on the system.")).toBeNull();
   });
 });
 

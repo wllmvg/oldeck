@@ -7,6 +7,7 @@ import { createSensors, type Gpu } from "./sensors";
 import { createSpeedTest, type SpeedState } from "./speedtest";
 import type { Spotify, SpotifyAction, SpotifyState } from "./spotify";
 import type { Steam, SteamState } from "./steam";
+import { HISTORY, INTERNET_HOST, statsFrom, wifiFrom, type NetState, type Wifi } from "./net";
 import { createWeather, type Weather } from "./weather";
 import type { WinHelper } from "./win/helper";
 
@@ -58,6 +59,8 @@ export interface LiveState {
   steam: SteamState | null;
   /** null until the first read */
   storage: Storage | null;
+  /** latency to the router and the internet, and the Wi-Fi; null until the first pings */
+  network: NetState | null;
 }
 export interface Drive {
   /** "C:" */
@@ -134,6 +137,16 @@ export function systemFrom(prev: number[] | null, now: number[]): Omit<SystemSta
   return { cpu: round(cpu), ram: { used: total - free, total }, net: { down: Math.round(down), up: Math.round(up) }, uptime: Math.floor(uptimeMs / 1000) };
 }
 
+async function readWifi(): Promise<Wifi | null> {
+  try {
+    const p = Bun.spawn(["netsh", "wlan", "show", "interfaces"], { stdout: "pipe", stderr: "ignore", windowsHide: true });
+    // netsh writes in the console's OEM code page; the values read here are ASCII either way
+    return wifiFrom(new TextDecoder("latin1").decode(await new Response(p.stdout).arrayBuffer()));
+  } catch {
+    return null;
+  }
+}
+
 const apps = (keys: unknown) => [...new Set((Array.isArray(keys) ? keys : []).map((k) => consentApp(String(k))))];
 
 export function createLive(helper: WinHelper, place: Place, spotify: Spotify, steam: Steam) {
@@ -156,6 +169,9 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify, st
   let steamState: SteamState | null = null;
   let disks: RawDisks | null = null;
   let storage: Storage | null = null;
+  let pings = { router: "", toRouter: [] as (number | null)[], toInternet: [] as (number | null)[] };
+  let wifi: Wifi | null = null;
+  const keep = (list: (number | null)[], v: number) => (v === -2 ? list : [...list, v < 0 ? null : v].slice(-HISTORY));
   let spotifyDue = true;
   let spotifyError = "";
 
@@ -163,6 +179,14 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify, st
     // transcripts every 7th poll (about 10 s); a slow read never holds up the rest
     if (tick % 7 === 0) claude.summary().then((c) => void (claudeState = c)).catch((e) => console.error(`[claude] ${e.message}`));
     if (tick % 2 === 0) steam.state().then((s) => void (steamState = s)).catch((e) => console.error(`[steam] ${e.message}`));
+    helper.call<{ router: string; samples: number[][] }>("pings", { host: INTERNET_HOST }).then(
+      (p) => {
+        if (p.router !== pings.router) pings = { router: p.router, toRouter: [], toInternet: pings.toInternet }; // another network: its history doesn't apply
+        for (const [r, i] of p.samples) pings = { ...pings, toRouter: keep(pings.toRouter, r!), toInternet: keep(pings.toInternet, i!) };
+      },
+      (e) => console.error(`[pings] ${e.message}`),
+    );
+    if (tick % 7 === 3) readWifi().then((w) => void (wifi = w));
     if (tick % 2 === 1)
       helper.call<RawDisks>("disks").then(
         (d) => void ((storage = storageFrom(disks, d)), (disks = d)),
@@ -211,6 +235,7 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify, st
       spotify: spotifyState,
       steam: steamState,
       storage,
+      network: pings.toInternet.length || pings.toRouter.length ? { router: statsFrom(pings.router, pings.toRouter), internet: statsFrom(INTERNET_HOST, pings.toInternet), wifi } : null,
     };
     if (JSON.stringify(next) !== JSON.stringify(current)) {
       current = next;

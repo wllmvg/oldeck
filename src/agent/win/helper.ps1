@@ -368,6 +368,65 @@ namespace Oldeck {
     }
   }
 
+  /// <summary>Pings the router and an internet host on a thread of its own, so a lost reply never holds up other commands.</summary>
+  public static class Pinger {
+    public const int EveryMs = 2000;
+    const int TimeoutMs = 1000;
+    static readonly object Gate = new object();
+    static List<long[]> samples = new List<long[]>();
+    static string router = "";
+    static string internet = "";
+    static Thread thread;
+
+    /// <summary>The IPv4 default gateway of the first connected adapter, or "".</summary>
+    static string Gateway() {
+      foreach (NetworkInterface n in NetworkInterface.GetAllNetworkInterfaces()) {
+        if (n.OperationalStatus != OperationalStatus.Up || n.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+        foreach (GatewayIPAddressInformation g in n.GetIPProperties().GatewayAddresses)
+          if (g.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !g.Address.ToString().Equals("0.0.0.0")) return g.Address.ToString();
+      }
+      return "";
+    }
+
+    static long Once(Ping p, string host) {
+      if (host.Length == 0) return -2; // nothing to ping
+      try {
+        PingReply r = p.Send(host, TimeoutMs);
+        return r.Status == IPStatus.Success ? r.RoundtripTime : -1;
+      } catch { return -1; }
+    }
+
+    public static void Start(string target) {
+      lock (Gate) { internet = target; }
+      if (thread != null) return;
+      thread = new Thread(delegate () {
+        Ping p = new Ping();
+        int round = 0;
+        while (true) {
+          long started = Environment.TickCount;
+          if (round++ % 15 == 0) { string g = Gateway(); lock (Gate) { router = g; } } // the network can change: look again every 30 s
+          string r, i;
+          lock (Gate) { r = router; i = internet; }
+          long[] s = new long[] { Environment.TickCount, Once(p, r), Once(p, i) };
+          lock (Gate) { samples.Add(s); if (samples.Count > 200) samples.RemoveAt(0); }
+          int rest = EveryMs - (int)(Environment.TickCount - started);
+          if (rest > 0) Thread.Sleep(rest);
+        }
+      });
+      thread.IsBackground = true;
+      thread.Start();
+    }
+
+    /// <summary>The router address and the samples since the last call: [tick, router ms, internet ms], -1 for a lost reply.</summary>
+    public static object[] Take() {
+      lock (Gate) {
+        List<long[]> out_ = samples;
+        samples = new List<long[]>();
+        return new object[] { router, out_ };
+      }
+    }
+  }
+
   public static class Disks {
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateFile(string name, uint access, uint share, IntPtr sec, uint disposition, uint flags, IntPtr template);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool DeviceIoControl(IntPtr h, uint code, IntPtr inBuf, uint inSize, byte[] outBuf, uint outSize, out uint returned, IntPtr overlapped);
@@ -516,6 +575,11 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         }
       }
       'emptybin' { [Oldeck.Disks]::EmptyBin() }
+      'pings'   {
+        [Oldeck.Pinger]::Start([string]$req.host)
+        $taken = [Oldeck.Pinger]::Take()
+        $result = @{ router = $taken[0]; samples = @($taken[1] | ForEach-Object { , @($_[1], $_[2]) }) }
+      }
       'sendto'  { $result = [Oldeck.Win]::SendTo([string[]]$req.procs, [string]$req.prefer, [bool]$req.strict, [int[]]$req.vks) }
       'master'  {
         if ($null -ne $req.volume) { [Oldeck.Audio]::SetMaster([float]$req.volume) }
