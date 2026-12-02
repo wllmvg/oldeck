@@ -18,6 +18,17 @@ const es = {
   timeout: "El PC no respondió a tiempo.",
   rotate: "Gira el teléfono para ver el panel completo.",
   loading: "Cargando…",
+  control: "el control",
+  nothingPlaying: "Nada sonando",
+  play: "Reproducir",
+  pause: "Pausar",
+  next: "Siguiente",
+  prev: "Anterior",
+  mute: "Silenciar",
+  volume: "Volumen de",
+  master: "General",
+  systemSounds: "Sonidos del sistema",
+  noAudio: "Ninguna app está usando el audio ahora.",
 };
 export type Strings = typeof es;
 
@@ -41,6 +52,17 @@ const en: Strings = {
   timeout: "The PC didn't answer in time.",
   rotate: "Turn the phone sideways to see the whole panel.",
   loading: "Loading…",
+  control: "the control",
+  nothingPlaying: "Nothing playing",
+  play: "Play",
+  pause: "Pause",
+  next: "Next",
+  prev: "Previous",
+  mute: "Mute",
+  volume: "Volume of",
+  master: "Main",
+  systemSounds: "System sounds",
+  noAudio: "No app is using audio right now.",
 };
 
 export function strings(lang: string | undefined): { t: Strings; locale: string } {

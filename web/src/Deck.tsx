@@ -3,6 +3,7 @@ import { useAgent, type PressResult } from "./agent";
 import type { Strings } from "./i18n";
 import { PluginView } from "./PluginView";
 import { Tile } from "./Tile";
+import type { Ctx } from "./widgets";
 import type { Item, Layout } from "./types";
 
 const SNAP = "transform 260ms cubic-bezier(.22,1,.36,1)";
@@ -24,7 +25,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
   useEffect(() => {
     loadLayout();
   }, [loadLayout]);
-  const { online, press } = useAgent(loadLayout, onUnpaired);
+  const { online, live, send } = useAgent(loadLayout, onUnpaired);
 
   const count = layout?.pages.length ?? 1;
   const show = (i: number, animate = true) => {
@@ -45,14 +46,16 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(""), 4000);
   };
-  const onPress = async (item: Item): Promise<PressResult> => {
-    const r = await press(item.id);
+  const request = async (msg: object, what: string): Promise<PressResult> => {
+    const r = await send(msg);
     if (!r.ok) {
       const known: Record<string, string> = { "no-action": t.noAction, timeout: t.timeout, offline: t.offline };
-      say(known[r.error ?? ""] ?? `${t.failed}: ${item.label}. ${r.error ?? ""}`);
+      say(known[r.error ?? ""] ?? `${t.failed}: ${what}. ${r.error ?? ""}`);
     }
     return r;
   };
+  const onPress = (item: Item) => request({ type: "press", itemId: item.id }, item.label);
+  const ctx: Ctx = { t, locale, live, send: (msg) => request(msg, t.control) };
 
   const down = (e: PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -121,7 +124,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
               style={{ gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${layout.rows}, minmax(0, 1fr))` }}
             >
               {p.items.map((item) => (
-                <Tile key={item.id} item={item} locale={locale} onPress={onPress} onOpen={setPlugin} />
+                <Tile key={item.id} item={item} ctx={ctx} onPress={onPress} onOpen={setPlugin} />
               ))}
             </section>
           ))}
@@ -149,7 +152,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
           {toast}
         </p>
       </nav>
-      <PluginView item={plugin} t={t} locale={locale} onClose={() => setPlugin(null)} />
+      <PluginView item={plugin} ctx={ctx} onClose={() => setPlugin(null)} />
     </div>
   );
 }

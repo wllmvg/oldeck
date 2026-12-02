@@ -1,5 +1,15 @@
-import { useEffect, useState } from "react";
-import type { Item } from "./types";
+import { useEffect, useRef, useState } from "react";
+import type { PressResult } from "./agent";
+import type { Strings } from "./i18n";
+import type { Item, LiveState, MediaInfo } from "./types";
+
+/** What every widget gets: texts, the PC's live state and a way to ask the PC for something. */
+export interface Ctx {
+  t: Strings;
+  locale: string;
+  live: LiveState | null;
+  send: (msg: object) => Promise<PressResult>;
+}
 
 function useNow(ms: number) {
   const [now, setNow] = useState(() => new Date());
@@ -10,32 +20,172 @@ function useNow(ms: number) {
   return now;
 }
 
+const Title = ({ item }: { item: Item }) => (
+  <span className="w-title">
+    <i className={`ti ti-${item.icon}`} aria-hidden="true" />
+    {item.label}
+  </span>
+);
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+
 /** The quick view shown on the grid. */
-export function Glance({ item, locale }: { item: Item; locale: string }) {
-  const now = useNow(1000);
-  if (item.widget === "clock")
+export function Glance({ item, ctx }: { item: Item; ctx: Ctx }) {
+  if (item.widget === "clock") return <ClockGlance item={item} locale={ctx.locale} />;
+  if (item.widget === "nowplaying") {
+    const m = ctx.live?.media;
+    return (
+      <div className="np">
+        <Cover media={m} />
+        <div className="np-info">
+          <Title item={item} />
+          <span className="np-title">{m?.title || ctx.t.nothingPlaying}</span>
+          {m?.artist && <span className="w-sub np-artist">{m.artist}</span>}
+          <Transport ctx={ctx} small />
+        </div>
+      </div>
+    );
+  }
+  if (item.widget === "mixer") {
+    const master = ctx.live?.master;
     return (
       <>
-        <span className="w-title">
-          <i className={`ti ti-${item.icon}`} aria-hidden="true" />
-          {item.label}
+        <Title item={item} />
+        <span className="mix-row">
+          <span className="w-value">{master ? (master.mute ? "—" : pct(master.volume)) : "…"}</span>
+          {master && <MuteButton ctx={ctx} target="master" mute={master.mute} name={ctx.t.master} />}
         </span>
-        <span className="w-value">{now.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}</span>
-        <span className="w-sub">{now.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" })}</span>
       </>
     );
-  return <span className="w-title">{item.label}</span>;
+  }
+  return <Title item={item} />;
+}
+
+function ClockGlance({ item, locale }: { item: Item; locale: string }) {
+  const now = useNow(1000);
+  return (
+    <>
+      <Title item={item} />
+      <span className="w-value">{now.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}</span>
+      <span className="w-sub">{now.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" })}</span>
+    </>
+  );
 }
 
 /** The full plugin view, opened by tapping the widget. */
-export function Full({ item, locale }: { item: Item; locale: string }) {
-  const now = useNow(1000);
-  if (item.widget === "clock")
+export function Full({ item, ctx }: { item: Item; ctx: Ctx }) {
+  if (item.widget === "clock") return <ClockFull locale={ctx.locale} />;
+  if (item.widget === "nowplaying") {
+    const m = ctx.live?.media;
     return (
-      <div className="clock-full">
-        <span className="clock-time">{now.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
-        <span className="clock-date">{now.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span>
+      <div className="np-full">
+        <Cover media={m} />
+        <div className="np-full-info">
+          <span className="np-full-title">{m?.title || ctx.t.nothingPlaying}</span>
+          {m && <span className="np-full-sub">{[m.artist, m.album].filter(Boolean).join(" · ")}</span>}
+          {m?.app && <span className="w-sub">{m.app}</span>}
+          <Transport ctx={ctx} />
+          {ctx.live && <Volume ctx={ctx} target="master" name={ctx.t.master} volume={ctx.live.master.volume} mute={ctx.live.master.mute} />}
+        </div>
       </div>
     );
+  }
+  if (item.widget === "mixer") {
+    const live = ctx.live;
+    if (!live) return <p className="center">{ctx.t.loading}</p>;
+    return (
+      <div className="mixer">
+        <Volume ctx={ctx} target="master" name={ctx.t.master} volume={live.master.volume} mute={live.master.mute} />
+        {live.sessions.length === 0 && <p className="w-sub">{ctx.t.noAudio}</p>}
+        {live.sessions.map((s) => (
+          <Volume key={s.pid} ctx={ctx} target={s.pid} name={s.system ? ctx.t.systemSounds : s.name} volume={s.volume} mute={s.mute} />
+        ))}
+      </div>
+    );
+  }
   return null;
+}
+
+function ClockFull({ locale }: { locale: string }) {
+  const now = useNow(1000);
+  return (
+    <div className="clock-full">
+      <span className="clock-time">{now.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
+      <span className="clock-date">{now.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span>
+    </div>
+  );
+}
+
+function Cover({ media }: { media: MediaInfo | null | undefined }) {
+  return <span className="cover">{media?.art ? <img src={media.art} alt="" /> : <i className="ti ti-music" aria-hidden="true" />}</span>;
+}
+
+function Transport({ ctx, small }: { ctx: Ctx; small?: boolean }) {
+  const playing = ctx.live?.media?.playing;
+  const btn = (command: string, icon: string, label: string) => (
+    <button className="ctl" aria-label={label} onClick={() => ctx.send({ type: "media", command })}>
+      <i className={`ti ti-${icon}`} aria-hidden="true" />
+    </button>
+  );
+  return (
+    <span className={`transport ${small ? "small" : ""}`}>
+      {btn("prev", "player-skip-back", ctx.t.prev)}
+      {btn("playpause", playing ? "player-pause" : "player-play", playing ? ctx.t.pause : ctx.t.play)}
+      {btn("next", "player-skip-forward", ctx.t.next)}
+    </span>
+  );
+}
+
+function MuteButton({ ctx, target, mute, name }: { ctx: Ctx; target: "master" | number; mute: boolean; name: string }) {
+  return (
+    <button
+      className={`ctl mute ${mute ? "on" : ""}`}
+      aria-pressed={mute}
+      aria-label={`${ctx.t.mute} ${name}`}
+      onClick={() => ctx.send({ type: "volume", target, mute: !mute })}
+    >
+      <i className={`ti ti-${mute ? "volume-off" : "volume"}`} aria-hidden="true" />
+    </button>
+  );
+}
+
+const SEND_EVERY_MS = 80;
+
+/** A volume slider that follows the finger locally and sends at most one change every 80 ms. */
+function Volume({ ctx, target, name, volume, mute }: { ctx: Ctx; target: "master" | number; name: string; volume: number; mute: boolean }) {
+  const [local, setLocal] = useState<number | null>(null);
+  const last = useRef(0);
+  const trailing = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const release = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => (clearTimeout(trailing.current), clearTimeout(release.current)), []);
+
+  const change = (v: number) => {
+    setLocal(v);
+    const push = () => {
+      last.current = performance.now();
+      ctx.send({ type: "volume", target, volume: v });
+    };
+    clearTimeout(trailing.current);
+    if (performance.now() - last.current >= SEND_EVERY_MS) push();
+    else trailing.current = setTimeout(push, SEND_EVERY_MS);
+    // once the finger rests, the PC's value takes over again
+    clearTimeout(release.current);
+    release.current = setTimeout(() => setLocal(null), 1500);
+  };
+  const v = local ?? volume;
+  return (
+    <div className="vol">
+      <span className="vol-name">{name}</span>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        value={Math.round(v * 100)}
+        aria-label={`${ctx.t.volume} ${name}`}
+        style={{ "--fill": `${v * 100}%` } as React.CSSProperties}
+        onChange={(e) => change(Number(e.target.value) / 100)}
+      />
+      <span className="vol-pct">{mute ? "—" : pct(v)}</span>
+      <MuteButton ctx={ctx} target={target} mute={mute} name={name} />
+    </div>
+  );
 }

@@ -2,10 +2,13 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { runAction } from "../src/agent/actions";
 import { hostAllowed } from "../src/agent/guard";
+import { parseCombo } from "../src/agent/keys";
 import { defaultLayout, validateLayout, type Action } from "../src/agent/layout";
 import { COOKIE, MAX_TRIES, Pairing, readCookie } from "../src/agent/pairing";
-import { startServer } from "../src/agent/server";
+import type { Live } from "../src/agent/live";
+import { parseVolume, startServer } from "../src/agent/server";
 
 let dir: string;
 beforeAll(async () => {
@@ -28,6 +31,45 @@ describe("layout", () => {
     expect(errs).toContain("overlaps");
     expect(errs).toContain("does not fit");
     expect(errs).toContain("no double quotes");
+  });
+  test("checks keys, text, media and macros", () => {
+    const at = (action: any) => {
+      const l = defaultLayout(true);
+      l.pages[2]!.items.push({ id: "t", kind: "key", col: 8, row: 3, label: "t", icon: "t", action });
+      return validateLayout(l).join("\n");
+    };
+    expect(at({ type: "keys", keys: "ctrl+shift+esc" })).toBe("");
+    expect(at({ type: "keys", keys: "ctrl+nope" })).toContain("unknown keys");
+    expect(at({ type: "text", text: "" })).toContain("characters");
+    expect(at({ type: "media", command: "louder" })).toContain("media");
+    expect(at({ type: "delay", ms: 100 })).toContain("only works inside a macro");
+    expect(at({ type: "macro", steps: [{ type: "delay", ms: 99999 }] })).toContain("steps[0]");
+    expect(at({ type: "macro", steps: [] })).toContain("steps");
+  });
+});
+
+describe("keys and actions", () => {
+  test("parses combos into virtual keys", () => {
+    expect(parseCombo("Ctrl+Shift+Esc")).toEqual([0x11, 0x10, 0x1b]);
+    expect(parseCombo("win+alt+g")).toEqual([0x5b, 0x12, 0x47]);
+    expect(parseCombo("ctrl+toString")).toBeNull();
+    expect(parseCombo("")).toBeNull();
+  });
+  test("a macro runs its steps in order", async () => {
+    const log: string[] = [];
+    const input = { keys: async (v: number[]) => void log.push(`keys ${v}`), text: async (t: string) => void log.push(`text ${t}`) };
+    const open = async (t: string) => void log.push(`open ${t}`);
+    const steps = [{ type: "open", target: "notepad" }, { type: "delay", ms: 1 }, { type: "text", text: "hi" }, { type: "media", command: "next" }] as const;
+    await runAction({ type: "macro", steps: [...steps] }, input, open);
+    expect(log).toEqual(["open notepad", "text hi", "keys 176"]);
+  });
+  test("volume messages from the phone are checked", () => {
+    expect(parseVolume({ target: "master", volume: 0.5 })).toEqual({ target: "master", change: { volume: 0.5 } });
+    expect(parseVolume({ target: 1234, mute: true })).toEqual({ target: 1234, change: { mute: true } });
+    expect(parseVolume({ target: "master" })).toBeNull();
+    expect(parseVolume({ target: -1, volume: 0.5 })).toBeNull();
+    expect(parseVolume({ target: "master", volume: 2 })).toBeNull();
+    expect(parseVolume({ target: "master", mute: "yes" })).toBeNull();
   });
 });
 
@@ -69,6 +111,16 @@ describe("guard", () => {
 
 describe("server", () => {
   const ran: Action[] = [];
+  const asked: unknown[] = [];
+  const live = {
+    state: () => null,
+    art: () => null,
+    refresh: async () => {},
+    keys: async () => {},
+    text: async () => {},
+    media: async (c) => void asked.push(c),
+    volume: async (t, c) => void asked.push([t, c]),
+  } satisfies Live;
   let pairing: Pairing;
   let server: ReturnType<typeof startServer>;
   let base: string;
@@ -83,6 +135,7 @@ describe("server", () => {
       spanish: true,
       lang: "auto",
       run: async (a) => void ran.push(a),
+      live,
     });
     base = `http://localhost:${server.port}`;
   });
@@ -111,9 +164,15 @@ describe("server", () => {
         ws.onmessage = (e) => ok(JSON.parse(String(e.data)));
         ws.send(JSON.stringify(msg));
       });
-    expect(await answer({ type: "press", reqId: 1, itemId: "notepad" })).toEqual({ type: "result", reqId: 1, ok: true });
-    expect(ran).toEqual([{ type: "open", target: "notepad" }]);
+    expect(await answer({ type: "press", reqId: 1, itemId: "explorer" })).toEqual({ type: "result", reqId: 1, ok: true });
+    expect(ran).toEqual([{ type: "open", target: "explorer" }]);
     expect(await answer({ type: "press", reqId: 2, itemId: "clock" })).toMatchObject({ ok: false, error: "no-action" });
+    expect(await answer({ type: "media", reqId: 3, command: "next" })).toMatchObject({ ok: true });
+    expect(await answer({ type: "media", reqId: 4, command: "format-c" })).toMatchObject({ ok: false, error: "bad-request" });
+    expect(await answer({ type: "volume", reqId: 5, target: 42, volume: 0.3 })).toMatchObject({ ok: true });
+    expect(await answer({ type: "volume", reqId: 6, target: "all", volume: 0.3 })).toMatchObject({ ok: false, error: "bad-request" });
+    expect(asked).toEqual(["next", [42, { volume: 0.3 }]]);
+    expect((await fetch(`${base}/api/media/art`, { headers: { cookie } })).status).toBe(404);
     ws.close();
   });
   test("/pair is for the computer only", async () => {

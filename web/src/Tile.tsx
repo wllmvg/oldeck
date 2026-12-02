@@ -1,18 +1,20 @@
 import { useState, type CSSProperties } from "react";
 import type { PressResult } from "./agent";
 import type { Item } from "./types";
-import { Glance } from "./widgets";
+import { Glance, type Ctx } from "./widgets";
 
 type KeyState = "idle" | "run" | "ok" | "err";
 
-export function Tile(props: { item: Item; locale: string; onPress: (item: Item) => Promise<PressResult>; onOpen: (item: Item) => void }) {
+export function Tile(props: { item: Item; ctx: Ctx; onPress: (item: Item) => Promise<PressResult>; onOpen: (item: Item) => void }) {
   const { item } = props;
   const style: CSSProperties = { gridColumn: `${item.col} / span ${item.w ?? 1}`, gridRow: `${item.row} / span ${item.h ?? 1}` };
   if (item.kind === "widget")
     return (
-      <button className="widget" style={style} onClick={() => props.onOpen(item)}>
-        <Glance item={item} locale={props.locale} />
-      </button>
+      // the whole card opens the plugin; its own controls sit above that button
+      <div className="widget" style={style}>
+        <button className="widget-open" aria-label={item.label} onClick={() => props.onOpen(item)} />
+        <Glance item={item} ctx={props.ctx} />
+      </div>
     );
   return <Key {...props} style={style} />;
 }

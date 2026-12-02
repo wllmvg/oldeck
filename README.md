@@ -53,6 +53,26 @@ Una tecla en `layout.json`:
 
 - `icon`: cualquier nombre de [Tabler Icons](https://tabler.io/icons).
 - `category`: `app`, `system`, `media`, `ai`, `home` o `game`.
-- `target`: app, archivo, URL o URI (`notepad`, `https://…`, `ms-settings:`).
+
+Acciones (`action.type`):
+
+| Tipo | Campos | Ejemplo |
+|---|---|---|
+| `open` | `target`: app, archivo, URL o URI | `{ "type": "open", "target": "ms-settings:" }` |
+| `keys` | `keys`: combinación con `+` | `{ "type": "keys", "keys": "ctrl+shift+esc" }` |
+| `text` | `text`: hasta 2000 caracteres (`\n` es Enter) | `{ "type": "text", "text": "Hola" }` |
+| `media` | `command`: `playpause`, `next`, `prev`, `stop`, `mute`, `volumeup`, `volumedown` | `{ "type": "media", "command": "next" }` |
+| `macro` | `steps`: hasta 30 acciones de las anteriores, más `{ "type": "delay", "ms": 500 }` (máx. 10000) | abre el Bloc de notas, espera y escribe |
+
+Nombres de teclas: `ctrl`, `shift`, `alt`, `win`, `a`–`z`, `0`–`9`, `f1`–`f24`, `enter`, `esc`, `tab`, `space`, `backspace`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `up`, `down`, `left`, `right`, `printscreen`, `capslock`, `menu`. Los signos de puntuación no tienen nombre: escríbelos con una acción `text`.
+
+Widgets (`"kind": "widget"`, con `w` y `h` para el tamaño): `clock`, `nowplaying` (lo que suena en el PC, con carátula y controles) y `mixer` (volumen general y por app). Tócalos para abrir su vista completa.
+
+### Límites conocidos
+
+- Las teclas y el texto no llegan a ventanas abiertas **como administrador** (por ejemplo, el Administrador de tareas) mientras oldeck corra sin permisos de administrador. Es una protección de Windows.
+- **Clip 30 s** pulsa `win+alt+g`: activa antes en Xbox Game Bar la grabación en segundo plano (Configuración → Juegos → Capturas).
+- `nowplaying` muestra apps que se integran con los controles multimedia de Windows (Spotify, navegadores, la mayoría de reproductores).
+- Para recibir el diseño por defecto nuevo tras actualizar oldeck, renombra o borra `layout.json`; se vuelve a crear al arrancar.
 
 Si `layout.json` tiene un error, la consola lo explica y el panel muestra el diseño por defecto sin tocar tu archivo.

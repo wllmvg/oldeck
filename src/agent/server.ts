@@ -1,8 +1,9 @@
 import { join, normalize, sep } from "node:path";
 import QRCode from "qrcode";
-import { runAction } from "./actions";
 import { hostAllowed, isLoopback, lanAddresses } from "./guard";
+import { MEDIA_COMMANDS } from "./keys";
 import { findItem, type Action, type Layout } from "./layout";
+import type { Live, VolumeChange, VolumeTarget } from "./live";
 import { COOKIE, readCookie, type Pairing } from "./pairing";
 
 export interface AgentOptions {
@@ -13,7 +14,24 @@ export interface AgentOptions {
   pcName: string;
   spanish: boolean;
   lang: string;
-  run?: (a: Action) => Promise<void>;
+  run: (a: Action) => Promise<void>;
+  live?: Live;
+}
+
+/** Turns an untrusted phone message into a volume change, or null. */
+export function parseVolume(msg: any): { target: VolumeTarget; change: VolumeChange } | null {
+  const target = msg?.target === "master" ? "master" : Number.isInteger(msg?.target) && msg.target >= 0 ? (msg.target as number) : null;
+  if (target === null) return null;
+  const change: VolumeChange = {};
+  if (msg.volume !== undefined) {
+    if (typeof msg.volume !== "number" || !Number.isFinite(msg.volume) || msg.volume < 0 || msg.volume > 1) return null;
+    change.volume = msg.volume;
+  }
+  if (msg.mute !== undefined) {
+    if (typeof msg.mute !== "boolean") return null;
+    change.mute = msg.mute;
+  }
+  return change.volume === undefined && change.mute === undefined ? null : { target, change };
 }
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -23,7 +41,6 @@ const text = (body: string, status: number) => new Response(body, { status, head
 export const phoneUrl = (port: number) => `http://${lanAddresses()[0] ?? "localhost"}:${port}`;
 
 export function startServer(o: AgentOptions) {
-  const run = o.run ?? runAction;
   return Bun.serve<{ deviceId: string }>({
     port: o.port,
     hostname: "0.0.0.0",
@@ -48,6 +65,11 @@ export function startServer(o: AgentOptions) {
       if (path.startsWith("/api/") || path === "/ws") {
         if (!device) return json({ error: "not-paired" }, 401);
         if (path === "/api/layout") return json(o.getLayout());
+        if (path === "/api/media/art") {
+          const art = o.live?.art();
+          // the URL carries a version, so a cover can be cached for good
+          return art ? new Response(art.bytes, { headers: { "content-type": art.type, "cache-control": "private, max-age=86400" } }) : json({ error: "no-art" }, 404);
+        }
         if (path === "/ws") return server.upgrade(req, { data: { deviceId: device.id } }) ? undefined : text("websocket expected", 400);
         return json({ error: "not-found" }, 404);
       }
@@ -56,6 +78,9 @@ export function startServer(o: AgentOptions) {
     websocket: {
       open(ws) {
         ws.subscribe("all");
+        const state = o.live?.state();
+        if (state) ws.send(JSON.stringify({ type: "state", state }));
+        o.live?.refresh();
       },
       async message(ws, raw) {
         let msg: any;
@@ -64,16 +89,30 @@ export function startServer(o: AgentOptions) {
         } catch {
           return;
         }
-        if (msg?.type !== "press") return;
-        const reply = (ok: boolean, error?: string) => void ws.send(JSON.stringify({ type: "result", reqId: msg.reqId, ok, error }));
-        // the phone only names an item; what runs is decided here, from the layout on this computer
-        const item = findItem(o.getLayout(), msg.itemId);
-        if (!item?.action) return reply(false, "no-action");
-        try {
-          await run(item.action);
-          reply(true);
-        } catch (e: any) {
-          reply(false, e?.message ?? String(e));
+        const reply = (ok: boolean, error?: string) => void ws.send(JSON.stringify({ type: "result", reqId: msg?.reqId, ok, error }));
+        const attempt = async (work: () => Promise<void>) => {
+          try {
+            await work();
+            reply(true);
+          } catch (e: any) {
+            reply(false, e?.message ?? String(e));
+          }
+          o.live?.refresh(); // show the effect without waiting for the next poll
+        };
+        // the phone only names an item or a fixed control; what runs is decided here
+        switch (msg?.type) {
+          case "press": {
+            const item = findItem(o.getLayout(), msg.itemId);
+            return item?.action ? attempt(() => o.run(item.action!)) : reply(false, "no-action");
+          }
+          case "media":
+            if (!o.live || !MEDIA_COMMANDS.includes(msg.command)) return reply(false, "bad-request");
+            return attempt(() => o.live!.media(msg.command));
+          case "volume": {
+            const v = parseVolume(msg);
+            if (!o.live || !v) return reply(false, "bad-request");
+            return attempt(() => o.live!.volume(v.target, v.change));
+          }
         }
       },
     },

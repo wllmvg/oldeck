@@ -2,7 +2,10 @@ import { watch } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import QRCode from "qrcode";
+import { runAction } from "./actions";
 import { setAutostart } from "./autostart";
+import { createLive } from "./live";
+import { WinHelper } from "./win/helper";
 import { dataDir, loadSettings } from "./config";
 import { loadLayout } from "./layout";
 import { Pairing } from "./pairing";
@@ -23,6 +26,8 @@ let { layout, errors } = await loadLayout(spanish);
 if (errors.length) report(errors);
 const pairing = await Pairing.load();
 
+const helper = new WinHelper();
+const { live, start: startLive } = createLive(helper);
 const server = startServer({
   port: settings.port,
   webDir: join(import.meta.dir, "../../dist/web"),
@@ -31,7 +36,14 @@ const server = startServer({
   pcName: hostname(),
   spanish,
   lang: settings.lang,
+  run: (a) => runAction(a, live),
+  live,
 });
+startLive(
+  (state) => server.publish("all", JSON.stringify({ type: "state", state })),
+  () => server.subscriberCount("all") > 0,
+);
+process.on("exit", () => helper.stop());
 
 // hand edits to layout.json reach the phones without a restart
 let timer: Timer | undefined;

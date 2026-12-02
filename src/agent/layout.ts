@@ -1,15 +1,22 @@
 import { readJson, writeJson } from "./config";
+import { MEDIA_COMMANDS, parseCombo, type MediaCommand } from "./keys";
 
 export const CATEGORIES = ["app", "system", "media", "ai", "home", "game"] as const;
-export const WIDGETS = ["clock"] as const;
+export const WIDGETS = ["clock", "nowplaying", "mixer"] as const;
+export const MAX_TEXT = 2000;
+export const MAX_STEPS = 30;
+export const MAX_DELAY_MS = 10_000;
 
 export type Category = (typeof CATEGORIES)[number];
 export type WidgetKind = (typeof WIDGETS)[number];
-export interface Action {
-  type: "open";
-  /** An app, file, URL or URI that Windows `start` understands (notepad, https://…, ms-settings:). */
-  target: string;
-}
+/** `target`: an app, file, URL or URI that Windows `start` understands (notepad, https://…, ms-settings:). */
+export type Step =
+  | { type: "open"; target: string }
+  | { type: "keys"; keys: string }
+  | { type: "text"; text: string }
+  | { type: "media"; command: MediaCommand }
+  | { type: "delay"; ms: number };
+export type Action = Exclude<Step, { type: "delay" }> | { type: "macro"; steps: Step[] };
 export interface Item {
   id: string;
   kind: "key" | "widget";
@@ -62,10 +69,8 @@ export function validateLayout(l: any): string[] {
       if (it.category !== undefined && !CATEGORIES.includes(it.category)) errs.push(`${w}: unknown category "${it.category}"`);
       if (it.kind === "widget" && !WIDGETS.includes(it.widget)) errs.push(`${w}: unknown widget "${it.widget}"`);
       if (it.action !== undefined) {
-        const t = it.action?.target;
-        // quotes would let a target break out of the quoted `start` argument
-        if (it.action?.type !== "open" || typeof t !== "string" || !t.trim() || /["\r\n]/.test(t))
-          errs.push(`${w}: action must be { "type": "open", "target": "…" } with no double quotes`);
+        const problem = actionProblem(it.action);
+        if (problem) errs.push(`${w}.action: ${problem}`);
       }
       const iw = it.w ?? 1;
       const ih = it.h ?? 1;
@@ -84,10 +89,48 @@ export function validateLayout(l: any): string[] {
   return errs;
 }
 
+function stepProblem(s: any): string | null {
+  switch (s?.type) {
+    case "open":
+      // quotes would let a target break out of the quoted `start` argument
+      return typeof s.target === "string" && s.target.trim() && !/["\r\n]/.test(s.target) ? null : `"open" needs a "target" with no double quotes`;
+    case "keys":
+      return typeof s.keys === "string" && parseCombo(s.keys) ? null : `unknown keys "${s.keys}" (use names like ctrl+shift+esc)`;
+    case "text":
+      return typeof s.text === "string" && s.text.length > 0 && s.text.length <= MAX_TEXT ? null : `"text" needs 1-${MAX_TEXT} characters`;
+    case "media":
+      return MEDIA_COMMANDS.includes(s.command) ? null : `"media" command must be one of ${MEDIA_COMMANDS.join(", ")}`;
+    case "delay":
+      return int(s.ms, 1, MAX_DELAY_MS) ? null : `"delay" needs "ms" between 1 and ${MAX_DELAY_MS}`;
+    default:
+      return `unknown type "${s?.type}"`;
+  }
+}
+
+function actionProblem(a: any): string | null {
+  if (a?.type === "delay") return `"delay" only works inside a macro`;
+  if (a?.type !== "macro") return stepProblem(a);
+  if (!Array.isArray(a.steps) || a.steps.length === 0 || a.steps.length > MAX_STEPS) return `"macro" needs 1-${MAX_STEPS} steps`;
+  for (const [i, s] of a.steps.entries()) {
+    const p = stepProblem(s);
+    if (p) return `steps[${i}]: ${p}`;
+  }
+  return null;
+}
+
 export function defaultLayout(spanish: boolean): Layout {
   const s = (es: string, en: string) => (spanish ? es : en);
-  const key = (id: string, col: number, row: number, label: string, icon: string, category: Category, target: string): Item => ({
-    id, kind: "key", col, row, label, icon, category, action: { type: "open", target },
+  const item = (id: string, col: number, row: number, label: string, icon: string, category: Category, action: Action): Item => ({
+    id, kind: "key", col, row, label, icon, category, action,
+  });
+  const open = (id: string, col: number, row: number, label: string, icon: string, category: Category, target: string) =>
+    item(id, col, row, label, icon, category, { type: "open", target });
+  const keys = (id: string, col: number, row: number, label: string, icon: string, category: Category, combo: string) =>
+    item(id, col, row, label, icon, category, { type: "keys", keys: combo });
+  const media = (id: string, col: number, row: number, label: string, icon: string, command: MediaCommand) =>
+    item(id, col, row, label, icon, "media", { type: "media", command });
+  const widget = (id: string, widget: WidgetKind, col: number, row: number, w: number, h: number, label: string, icon: string): Item => ({
+    id, kind: "widget", widget, col, row, w, h, label, icon,
   });
   return {
     version: 1,
@@ -99,19 +142,55 @@ export function defaultLayout(spanish: boolean): Layout {
         name: s("Inicio", "Home"),
         icon: "home",
         items: [
-          { id: "clock", kind: "widget", widget: "clock", col: 1, row: 1, w: 2, h: 1, label: s("Reloj", "Clock"), icon: "clock" },
-          key("explorer", 3, 1, s("Archivos", "Files"), "folder", "app", "explorer"),
-          key("browser", 4, 1, s("Navegador", "Browser"), "world", "app", "https://www.google.com"),
-          key("claude", 5, 1, "Claude", "sparkles", "ai", "https://claude.ai"),
-          key("spotify", 6, 1, "Spotify", "brand-spotify", "media", "spotify:"),
-          key("youtube", 7, 1, "YouTube", "brand-youtube", "media", "https://www.youtube.com"),
-          key("gamebar", 8, 1, "Game Bar", "device-gamepad-2", "game", "ms-gamebar:"),
-          key("notepad", 1, 2, s("Notas", "Notepad"), "notes", "system", "notepad"),
-          key("calc", 2, 2, s("Calculadora", "Calculator"), "calculator", "system", "calc"),
-          key("settings", 3, 2, s("Ajustes", "Settings"), "settings", "system", "ms-settings:"),
-          key("sound", 4, 2, s("Sonido", "Sound"), "volume", "media", "ms-settings:sound"),
-          key("display", 5, 2, s("Pantalla", "Display"), "device-desktop", "system", "ms-settings:display"),
-          key("taskmgr", 6, 2, s("Tareas", "Task Manager"), "activity", "system", "taskmgr"),
+          widget("clock", "clock", 1, 1, 2, 1, s("Reloj", "Clock"), "clock"),
+          widget("nowplaying", "nowplaying", 3, 1, 3, 2, s("Sonando", "Now playing"), "music"),
+          widget("mixer", "mixer", 6, 1, 2, 1, s("Volumen", "Volume"), "adjustments-horizontal"),
+          open("claude", 8, 1, "Claude", "sparkles", "ai", "https://claude.ai"),
+          open("explorer", 1, 2, s("Archivos", "Files"), "folder", "app", "explorer"),
+          open("browser", 2, 2, s("Navegador", "Browser"), "world", "app", "https://www.google.com"),
+          keys("clip", 6, 2, s("Clip 30 s", "Clip 30 s"), "video", "game", "win+alt+g"),
+          keys("snip", 7, 2, s("Recorte", "Snip"), "screenshot", "system", "win+shift+s"),
+          open("spotify", 8, 2, "Spotify", "brand-spotify", "app", "spotify:"),
+          media("prev", 1, 3, s("Anterior", "Previous"), "player-skip-back", "prev"),
+          media("playpause", 2, 3, "Play", "player-play", "playpause"),
+          media("next", 3, 3, s("Siguiente", "Next"), "player-skip-forward", "next"),
+          media("voldown", 4, 3, s("Vol −", "Vol −"), "volume-2", "volumedown"),
+          media("volup", 5, 3, s("Vol +", "Vol +"), "volume", "volumeup"),
+          media("mute", 6, 3, s("Silencio", "Mute"), "volume-off", "mute"),
+          keys("taskmgr", 7, 3, s("Tareas", "Task Manager"), "activity", "system", "ctrl+shift+esc"),
+          open("settings", 8, 3, s("Ajustes", "Settings"), "settings", "system", "ms-settings:"),
+        ],
+      },
+      {
+        id: "shortcuts",
+        name: s("Atajos", "Shortcuts"),
+        icon: "keyboard",
+        items: [
+          keys("copy", 1, 1, s("Copiar", "Copy"), "copy", "system", "ctrl+c"),
+          keys("paste", 2, 1, s("Pegar", "Paste"), "clipboard", "system", "ctrl+v"),
+          keys("cut", 3, 1, s("Cortar", "Cut"), "cut", "system", "ctrl+x"),
+          keys("undo", 4, 1, s("Deshacer", "Undo"), "arrow-back-up", "system", "ctrl+z"),
+          keys("redo", 5, 1, s("Rehacer", "Redo"), "arrow-forward-up", "system", "ctrl+y"),
+          keys("selectall", 6, 1, s("Todo", "Select all"), "select-all", "system", "ctrl+a"),
+          keys("save", 7, 1, s("Guardar", "Save"), "device-floppy", "system", "ctrl+s"),
+          keys("find", 8, 1, s("Buscar", "Find"), "search", "system", "ctrl+f"),
+          keys("desktop", 1, 2, s("Escritorio", "Desktop"), "layout-dashboard", "system", "win+d"),
+          keys("taskview", 2, 2, s("Ventanas", "Task view"), "layout-grid", "system", "win+tab"),
+          keys("winsearch", 3, 2, s("Inicio Win", "Start search"), "brand-windows", "system", "win+s"),
+          keys("clipboard", 4, 2, s("Portapapeles", "Clipboard"), "clipboard-list", "system", "win+v"),
+          keys("explorerkey", 5, 2, s("Explorador", "Explorer"), "folder", "system", "win+e"),
+          keys("closewin", 6, 2, s("Cerrar", "Close"), "x", "system", "alt+f4"),
+          keys("newtab", 7, 2, s("Pestaña", "New tab"), "plus", "system", "ctrl+t"),
+          keys("reopentab", 8, 2, s("Reabrir", "Reopen tab"), "restore", "system", "ctrl+shift+t"),
+          open("gamebar", 1, 3, "Game Bar", "device-gamepad-2", "game", "ms-gamebar:"),
+          item("notehello", 2, 3, s("Nota rápida", "Quick note"), "notes", "system", {
+            type: "macro",
+            steps: [
+              { type: "open", target: "notepad" },
+              { type: "delay", ms: 1200 },
+              { type: "text", text: s("Nota desde oldeck\n", "Note from oldeck\n") },
+            ],
+          }),
         ],
       },
       {
@@ -119,10 +198,10 @@ export function defaultLayout(spanish: boolean): Layout {
         name: "Web",
         icon: "world",
         items: [
-          key("github", 1, 1, "GitHub", "brand-github", "app", "https://github.com"),
-          key("gmail", 2, 1, "Gmail", "mail", "app", "https://mail.google.com"),
-          key("calendar", 3, 1, s("Calendario", "Calendar"), "calendar", "app", "https://calendar.google.com"),
-          key("maps", 4, 1, s("Mapas", "Maps"), "map", "app", "https://maps.google.com"),
+          open("github", 1, 1, "GitHub", "brand-github", "app", "https://github.com"),
+          open("gmail", 2, 1, "Gmail", "mail", "app", "https://mail.google.com"),
+          open("calendar", 3, 1, s("Calendario", "Calendar"), "calendar", "app", "https://calendar.google.com"),
+          open("youtube", 4, 1, "YouTube", "brand-youtube", "app", "https://www.youtube.com"),
         ],
       },
     ],

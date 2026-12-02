@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import type { Strings } from "./i18n";
 import type { Item } from "./types";
-import { Full } from "./widgets";
+import { Full, type Ctx } from "./widgets";
 
 /** Full-screen view of a plugin. Rises from the bottom; closes with Back, Escape, Home or a swipe down. */
-export function PluginView({ item, t, locale, onClose }: { item: Item | null; t: Strings; locale: string; onClose: () => void }) {
+export function PluginView({ item, ctx, onClose }: { item: Item | null; ctx: Ctx; onClose: () => void }) {
   const [shown, setShown] = useState<Item | null>(item); // keeps the content on screen while it slides away
   const back = useRef<HTMLButtonElement>(null);
   const startY = useRef<number | null>(null);
@@ -24,7 +23,8 @@ export function PluginView({ item, t, locale, onClose }: { item: Item | null; t:
       aria-modal="true"
       aria-label={shown?.label}
       inert={!open}
-      onPointerDown={(e) => (startY.current = e.clientY)}
+      // a slider dragged a bit downwards is not a swipe to close
+      onPointerDown={(e) => (startY.current = (e.target as HTMLElement).closest("input") ? null : e.clientY)}
       onPointerUp={(e) => {
         if (startY.current !== null && e.clientY - startY.current > 80) onClose();
         startY.current = null;
@@ -33,7 +33,7 @@ export function PluginView({ item, t, locale, onClose }: { item: Item | null; t:
       <header>
         <button ref={back} className="back" onClick={onClose}>
           <i className="ti ti-chevron-left" aria-hidden="true" />
-          {t.back}
+          {ctx.t.back}
         </button>
         {shown && (
           <h1>
@@ -42,7 +42,7 @@ export function PluginView({ item, t, locale, onClose }: { item: Item | null; t:
           </h1>
         )}
       </header>
-      <div className="plugin-body">{shown && <Full item={shown} locale={locale} />}</div>
+      <div className="plugin-body">{shown && <Full item={shown} ctx={ctx} />}</div>
     </div>
   );
 }

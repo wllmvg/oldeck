@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { LiveState } from "./types";
 
 export type PressResult = { ok: boolean; error?: string };
 const TIMEOUT_MS = 6000;
@@ -7,6 +8,7 @@ let lastReqId = 0;
 /** One WebSocket to the agent, reconnecting with backoff. `onLayout` fires when layout.json changed on the PC. */
 export function useAgent(onLayout: () => void, onUnpaired: () => void) {
   const [online, setOnline] = useState(false);
+  const [live, setLive] = useState<LiveState | null>(null);
   const ws = useRef<WebSocket | null>(null);
   const pending = useRef(new Map<number, (r: PressResult) => void>());
   const cb = useRef({ onLayout, onUnpaired });
@@ -28,7 +30,8 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
         if (msg.type === "result") {
           pending.current.get(msg.reqId)?.({ ok: msg.ok, error: msg.error });
           pending.current.delete(msg.reqId);
-        } else if (msg.type === "layout") cb.current.onLayout();
+        } else if (msg.type === "state") setLive(msg.state);
+        else if (msg.type === "layout") cb.current.onLayout();
       };
       s.onclose = async () => {
         setOnline(false);
@@ -50,7 +53,8 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
     };
   }, []);
 
-  const press = (itemId: string) =>
+  /** Sends one request (`press`, `media` or `volume`) and waits for its result. */
+  const send = (msg: object) =>
     new Promise<PressResult>((resolve) => {
       const s = ws.current;
       if (!s || s.readyState !== WebSocket.OPEN) return resolve({ ok: false, error: "offline" });
@@ -63,8 +67,8 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
         clearTimeout(timer);
         resolve(r);
       });
-      s.send(JSON.stringify({ type: "press", reqId, itemId }));
+      s.send(JSON.stringify({ ...msg, reqId }));
     });
 
-  return { online, press };
+  return { online, live, send };
 }

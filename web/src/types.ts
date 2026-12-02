@@ -6,3 +6,4 @@ export interface Me {
   pcName: string;
   lang: string;
 }
+export type { AudioSession, LiveState, MediaInfo } from "../../src/agent/live";
