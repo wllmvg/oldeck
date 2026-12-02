@@ -15,7 +15,8 @@ import { isDiscordId, isDiscordSecret, type Discord } from "./discord";
 import { discordPage } from "./discord-page";
 import { isSteamKey, type Steam } from "./steam";
 import { steamPage } from "./steam-page";
-import { isChampionKey, isPosition, type Opgg } from "./opgg";
+import { adviceFrom, isChampionKey, isPosition, opggRegion, type Opgg } from "./opgg";
+import type { Lol } from "./lol";
 
 export interface AgentOptions {
   port: number;
@@ -39,6 +40,7 @@ export interface AgentOptions {
   discord?: Discord;
   steam?: Steam;
   opgg?: Opgg;
+  lol?: Lol;
   claude?: { asks: Asks; hookToken: string; chat: (id: string) => Promise<ChatLine[] | null> };
 }
 
@@ -133,6 +135,25 @@ export function startServer(o: AgentOptions) {
           const art = o.live?.art();
           // the URL carries a version, so a cover can be cached for good
           return art ? new Response(art.bytes, { headers: { "content-type": art.type, "cache-control": "private, max-age=86400" } }) : json({ error: "no-art" }, 404);
+        }
+        if (path === "/api/lol/me") {
+          if (!o.opgg || !o.lol) return json({ error: "not-found" }, 404);
+          const q = new URL(req.url).searchParams;
+          const champion = q.get("champion");
+          const position = q.get("position");
+          if (!isChampionKey(champion) || !isPosition(position)) return json({ error: "bad-request" }, 400);
+          try {
+            const me = await o.lol.me();
+            if (!me) return json({ error: "no-client" }, 409);
+            const region = opggRegion(me.platform);
+            if (!region) return json({ error: "no-region" }, 409);
+            const id = (await o.opgg.champions()).find((c) => c.key === champion)?.id;
+            const [mine, build] = await Promise.all([o.opgg.profile(me.gameName, me.tagLine, region), o.opgg.build(champion, position, null).catch(() => null)]);
+            const stats = (id !== undefined && mine.get(id)) || null;
+            return json({ riotId: `${me.gameName}#${me.tagLine}`, stats, average: build?.winRate ?? null, advice: adviceFrom(stats, position, build?.winRate ?? null) });
+          } catch (e: any) {
+            return json({ error: e.message }, 502);
+          }
         }
         if (path === "/api/lol/champions" || path === "/api/lol/build") {
           if (!o.opgg) return json({ error: "not-found" }, 404);

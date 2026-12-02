@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { Item, LolBuild, LolChampion, LolPlayer, LolPosition, LolState } from "./types";
+import type { Item, LolAdvice, LolBuild, LolChampion, LolMine, LolPlayer, LolPosition, LolState } from "./types";
 import { Title, type Ctx } from "./widgets";
 
 const POSITIONS: LolPosition[] = ["top", "jungle", "mid", "adc", "support"];
@@ -242,6 +242,57 @@ function BuildView({ ctx, b, v, name }: { ctx: Ctx; b: LolBuild; v: string; name
   );
 }
 
+type Mine = { riotId: string; stats: LolMine | null; average: number | null; advice: LolAdvice[] };
+
+/** Your own season with this champion, and what to work on. */
+function MineView({ ctx, champion, position, name }: { ctx: Ctx; champion: string; position: LolPosition; name: string }) {
+  const { t } = ctx;
+  const want = `${champion}|${position}`;
+  const [m, setM] = useState<{ for: string; d?: Mine; error?: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    setM({ for: want });
+    fetch(`/api/lol/me?${new URLSearchParams({ champion, position })}`)
+      .then(async (res) => (res.ok ? res.json() : Promise.reject(new Error((await res.json().catch(() => ({})))?.error ?? String(res.status)))))
+      .then((d) => live && setM({ for: want, d }), (e) => live && setM({ for: want, error: e.message }));
+    return () => void (live = false);
+  }, [want]);
+  if (m?.for !== want || (!m.d && !m.error)) return null; // the build below already says "loading"
+  if (m.error) return <p className="w-sub lol-mine">{m.error === "no-client" ? t.lolMineNoClient : t.lolMineError}</p>;
+  const { stats: s, average, advice, riotId } = m.d!;
+  const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
+  return (
+    <section className="lol-mine">
+      <h4>{t.lolMine(name)}</h4>
+      <p className="w-sub">{t.lolMineWho(riotId)}</p>
+      {s && s.games > 0 && (
+        <dl className="lol-mine-stats">
+          <dt>{t.lolGames}</dt>
+          <dd>{s.games}</dd>
+          <dt>{t.lolWinRate}</dt>
+          <dd title={average !== null ? t.lolAvg(pct(average)) : undefined}>{pct(s.winRate)}</dd>
+          <dt>{t.lolKda}</dt>
+          <dd>
+            {s.kills}/{s.deaths}/{s.assists} ({s.kda})
+          </dd>
+          <dt>{t.lolCsMin}</dt>
+          <dd>{s.csPerMin}</dd>
+          <dt>{t.lolDmgMin}</dt>
+          <dd>{s.damagePerMin}</dd>
+          <dt>{t.lolWards}</dt>
+          <dd>{s.controlWards}</dd>
+        </dl>
+      )}
+      {average !== null && s && s.games > 0 && <p className="w-sub">{t.lolAvg(pct(average))}</p>}
+      <ul className="lol-tips">
+        {advice.map((a, i) => (
+          <li key={i}>{t.lolAdvice[a.code](a.value ?? 0)}</li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function LolFull({ ctx }: { ctx: Ctx }) {
   const s = ctx.live?.lol;
   const cat = useCatalog();
@@ -329,6 +380,7 @@ export function LolFull({ ctx }: { ctx: Ctx }) {
         </div>
         <div className="lol-build-wrap">
           {!c && <p className="w-sub">{t.lolPickFirst}</p>}
+          {c && <MineView ctx={ctx} champion={c} position={p} name={name(c)} />}
           {c && build?.for === want && !build.b && !build.error && <p className="w-sub">{t.loading}</p>}
           {build?.for === want && build.error && <p className="err">{t.lolNoData}</p>}
           {build?.for === want && build.b && v && <BuildView ctx={ctx} b={build.b} v={v} name={name} />}

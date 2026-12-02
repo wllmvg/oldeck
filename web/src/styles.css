@@ -2741,6 +2741,45 @@ button:disabled {
   line-height: 1.45;
   color: var(--text-2);
 }
+.lol-mine {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--key);
+}
+.lol-mine p {
+  margin: 0;
+}
+.lol-mine h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.lol-mine-stats {
+  margin: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: auto auto;
+  gap: 0 14px;
+  justify-content: start;
+  overflow-x: auto;
+}
+.lol-mine-stats dt {
+  font-size: 11px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.lol-mine-stats dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .lol-source {
   font-size: 12px;
 }

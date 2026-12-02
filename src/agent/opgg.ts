@@ -98,6 +98,62 @@ const SPELLS: Record<number, [string, string]> = {
   1: ["Limpiar", "Cleanse"], 3: ["Extenuación", "Exhaust"], 4: ["Destello", "Flash"], 6: ["Fantasmal", "Ghost"], 7: ["Curar", "Heal"],
   11: ["Aplastar", "Smite"], 12: ["Teleportar", "Teleport"], 13: ["Claridad", "Clarity"], 14: ["Prender", "Ignite"], 21: ["Barrera", "Barrier"], 32: ["Marca", "Mark"],
 };
+/** your season with one champion (ranked solo/duo), per game unless the name says otherwise */
+export interface MyChampion {
+  games: number;
+  winRate: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  /** (kills + assists) / deaths, or kills + assists when you never died */
+  kda: number;
+  csPerMin: number;
+  damagePerMin: number;
+  controlWards: number;
+}
+export type Advice = { code: "few" | "comfort" | "struggling" | "deaths" | "cs" | "wards" | "kda"; value?: number };
+
+/** OP.GG's season totals for one champion → averages. */
+export function myChampionFrom(s: any): MyChampion {
+  const games = Number(s.play) || 0;
+  const per = (v: unknown) => (games ? Math.round(((Number(v) || 0) / games) * 10) / 10 : 0);
+  const minutes = (Number(s.game_length_second) || 0) / 60;
+  const perMin = (v: number) => (minutes ? Math.round((v / minutes) * 10) / 10 : 0);
+  const [k, d, a] = [Number(s.kill) || 0, Number(s.death) || 0, Number(s.assist) || 0];
+  return {
+    games,
+    winRate: games ? Math.round((Number(s.win) / games) * 1000) / 1000 : 0,
+    kills: per(k),
+    deaths: per(d),
+    assists: per(a),
+    kda: Math.round(((k + a) / Math.max(d, 1)) * 100) / 100,
+    csPerMin: perMin((Number(s.minion_kill) || 0) + (Number(s.neutral_minion_kill) || 0)),
+    damagePerMin: Math.round(perMin(Number(s.damage_dealt_to_champions) || 0)),
+    controlWards: per(s.vision_wards_bought_in_game),
+  };
+}
+
+/** Plain rules on your numbers; `average` is the champion's win rate in this role across ranked. */
+export function adviceFrom(me: MyChampion | null, position: Position, average: number | null): Advice[] {
+  if (!me || me.games < 5) return [{ code: "few", value: me?.games ?? 0 }];
+  const out: Advice[] = [];
+  if (average !== null && me.games >= 10 && me.winRate >= average + 0.05) out.push({ code: "comfort" });
+  if (average !== null && me.games >= 10 && me.winRate <= average - 0.05) out.push({ code: "struggling" });
+  if (me.deaths > 6) out.push({ code: "deaths", value: me.deaths });
+  const csGoal = position === "jungle" ? 5 : position === "support" ? 0 : 6.5;
+  if (me.csPerMin < csGoal) out.push({ code: "cs", value: me.csPerMin });
+  if ((position === "jungle" || position === "support") && me.controlWards < 2) out.push({ code: "wards", value: me.controlWards });
+  if (me.kda >= 3.5) out.push({ code: "kda", value: me.kda });
+  return out;
+}
+
+/** the client's platform → OP.GG's region name */
+const REGIONS: Record<string, string> = {
+  NA1: "NA", EUW1: "EUW", EUN1: "EUNE", KR: "KR", BR1: "BR", LA1: "LAN", LA2: "LAS", OC1: "OCE", TR1: "TR", RU: "RU", JP1: "JP",
+  PH2: "PH", SG2: "SG", TH2: "TH", TW2: "TW", VN2: "VN", ME1: "ME",
+};
+export const opggRegion = (platform: string) => REGIONS[platform.toUpperCase()] ?? null;
+
 const rate = (win: unknown, play: unknown) => (Number(play) > 0 ? Math.round((Number(win) / Number(play)) * 1000) / 1000 : null);
 
 export type Opgg = ReturnType<typeof createOpgg>;
@@ -202,9 +258,26 @@ export function createOpgg(spanish: boolean) {
       return String(((await r.json()) as string[])[0]);
     });
 
+  /** your most played champions this season, by champion id */
+  const profile = (gameName: string, tagLine: string, region: string) =>
+    cached(`me:${gameName}#${tagLine}@${region}`, async () => {
+      const d = parseOpgg(
+        await call("lol_get_summoner_profile", {
+          game_name: gameName,
+          tag_line: tagLine,
+          region,
+          desired_output_fields: [
+            "data.summoner.most_champions.champion_stats[].{id,play,win,lose,game_length_second,kill,death,assist,minion_kill,neutral_minion_kill,damage_dealt_to_champions,vision_wards_bought_in_game}",
+          ],
+        }),
+      );
+      return new Map<number, MyChampion>((d?.data?.summoner?.most_champions?.champion_stats ?? []).map((s: any) => [Number(s.id), myChampionFrom(s)]));
+    });
+
   return {
     champions,
     ddragon,
+    profile,
     /** The build for a champion in a position; against a rival when one is given. Riot's tips come along. */
     build: (champion: string, position: Position, opponent: string | null) =>
       cached(`build:${champion}:${position}:${opponent ?? ""}`, async () => {

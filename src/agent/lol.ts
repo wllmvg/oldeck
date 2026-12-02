@@ -121,11 +121,14 @@ export function createLol(keyOf: () => Promise<(id: number) => string>) {
     return port && password ? { port, auth: `Basic ${btoa(`riot:${password}`)}` } : null;
   }
 
-  async function select(): Promise<LolSelect | null> {
+  async function get(path: string): Promise<Response | null> {
     const c = await client();
     if (!c) return null;
-    const get = (path: string) => fetch(`https://127.0.0.1:${c.port}${path}`, { headers: { authorization: c.auth }, tls, signal: AbortSignal.timeout(1500) } as RequestInit);
-    const r = await get("/lol-champ-select/v1/session").catch(() => null);
+    return fetch(`https://127.0.0.1:${c.port}${path}`, { headers: { authorization: c.auth }, tls, signal: AbortSignal.timeout(1500) } as RequestInit).catch(() => null);
+  }
+
+  async function select(): Promise<LolSelect | null> {
+    const r = await get("/lol-champ-select/v1/session");
     if (!r?.ok) return null; // not in champion select
     return selectFrom(await r.json(), await keyOf().catch(() => () => ""));
   }
@@ -137,6 +140,15 @@ export function createLol(keyOf: () => Promise<(id: number) => string>) {
   }
 
   return {
+    /** who is signed in to the client, and on which server; null while the client is closed */
+    async me(): Promise<{ gameName: string; tagLine: string; platform: string } | null> {
+      const r = await get("/lol-summoner/v1/current-summoner");
+      const s: any = r?.ok ? await r.json() : null;
+      if (!s?.gameName || !s?.tagLine) return null;
+      const settings = await readFile(join(INSTALL, "Config", "LeagueClientSettings.yaml"), "utf8").catch(() => "");
+      const platform = settings.match(/^\s*region:\s*"?(\w+)"?/m)?.[1] ?? "";
+      return { gameName: String(s.gameName), tagLine: String(s.tagLine), platform };
+    },
     async state(): Promise<LolState | null> {
       const g = await game();
       if (g) return { phase: "game", select: null, game: g };

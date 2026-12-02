@@ -19,7 +19,7 @@ import { addKey, minGrid, place, removePage } from "../web/src/edit/ops";
 import { COOKIE, MAX_TRIES, Pairing, readCookie } from "../src/agent/pairing";
 import { storageFrom, systemFrom, type Live } from "../src/agent/live";
 import { statsFrom, wifiFrom } from "../src/agent/net";
-import { parseOpgg } from "../src/agent/opgg";
+import { adviceFrom, myChampionFrom, opggRegion, parseOpgg } from "../src/agent/opgg";
 import { gameFrom, selectFrom } from "../src/agent/lol";
 import { cpuTempFrom } from "../src/agent/sensors";
 import { parseVolume, startServer } from "../src/agent/server";
@@ -516,5 +516,25 @@ describe("league of legends", () => {
     );
     expect(s).toMatchObject({ champion: "Ahri", position: "support", timeLeft: 25 });
     expect(s.enemies[0]!.key).toBe("Zed");
+  });
+});
+
+describe("my league stats", () => {
+  // 20 games, 30 min each, OP.GG's season totals
+  const totals = { play: 20, win: 13, lose: 7, game_length_second: 36_000, kill: 100, death: 140, assist: 160, minion_kill: 2_800, neutral_minion_kill: 200, damage_dealt_to_champions: 360_000, vision_wards_bought_in_game: 10 };
+  test("season totals become per-game numbers", () => {
+    expect(myChampionFrom(totals)).toEqual({ games: 20, winRate: 0.65, kills: 5, deaths: 7, assists: 8, kda: 1.86, csPerMin: 5, damagePerMin: 600, controlWards: 0.5 });
+  });
+  test("advice follows the numbers and the role", () => {
+    const me = myChampionFrom(totals);
+    expect(adviceFrom(me, "mid", 0.5).map((a) => a.code)).toEqual(["comfort", "deaths", "cs"]);
+    expect(adviceFrom(me, "support", 0.75).map((a) => a.code)).toEqual(["struggling", "deaths", "wards"]);
+    expect(adviceFrom(null, "mid", 0.5)).toEqual([{ code: "few", value: 0 }]);
+    expect(adviceFrom({ ...me, games: 3 }, "mid", 0.5)).toEqual([{ code: "few", value: 3 }]);
+  });
+  test("the client's server becomes OP.GG's region", () => {
+    expect(opggRegion("LA1")).toBe("LAN");
+    expect(opggRegion("euw1")).toBe("EUW");
+    expect(opggRegion("XX9")).toBeNull();
   });
 });

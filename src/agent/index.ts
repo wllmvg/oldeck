@@ -91,6 +91,7 @@ const server = startServer({
   discord,
   steam,
   opgg,
+  lol,
   claude: { asks, hookToken, chat: live.chat },
   phones: createAwayLock(() => live.lock(), () => phoneSettings.lockAfter * 1000),
 });
