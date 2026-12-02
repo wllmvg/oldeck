@@ -11,6 +11,8 @@ import type { Live, VolumeChange, VolumeTarget } from "./live";
 import { COOKIE, readCookie, type Pairing } from "./pairing";
 import { isClientId, parseAction, type Spotify } from "./spotify";
 import { spotifyPage } from "./spotify-page";
+import { isDiscordId, isDiscordSecret, type Discord } from "./discord";
+import { discordPage } from "./discord-page";
 
 export interface AgentOptions {
   port: number;
@@ -31,6 +33,7 @@ export interface AgentOptions {
   phones?: { connected(): void; disconnected(): void };
   /** Claude Code prompts waiting for a phone, the secret the hook proves itself with, and session transcripts */
   spotify?: Spotify;
+  discord?: Discord;
   claude?: { asks: Asks; hookToken: string; chat: (id: string) => Promise<ChatLine[] | null> };
 }
 
@@ -81,6 +84,10 @@ export function startServer(o: AgentOptions) {
         const token = await o.pairing.pair(body?.pin, body?.name);
         if (!token) return json({ error: "bad-pin" }, 401);
         return json({ ok: true }, 200, { "set-cookie": `${COOKIE}=${token}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict` });
+      }
+      if (path.startsWith("/discord/") || path === "/discord") {
+        if (!local || !o.discord) return text("forbidden: open this page on the computer", 403);
+        return discordRoute(req, path, o, o.discord);
       }
       if (path.startsWith("/spotify/") || path === "/spotify") {
         if (!local || !o.spotify) return text("forbidden: open this page on the computer", 403);
@@ -152,6 +159,7 @@ export function startServer(o: AgentOptions) {
         if (!ws.data.local) o.phones?.connected();
         ws.send(JSON.stringify({ type: "settings", settings: o.settings() }));
         if (o.claude) ws.send(JSON.stringify({ type: "asks", asks: o.claude.asks.list() }));
+        if (o.discord) ws.send(JSON.stringify({ type: "discord", discord: o.discord.state() }));
         const state = o.live?.state();
         if (state) ws.send(JSON.stringify({ type: "state", state }));
         o.live?.refresh();
@@ -198,6 +206,8 @@ export function startServer(o: AgentOptions) {
           case "callmute":
             if (!o.live || !isCallApp(msg.app) || (msg.what !== undefined && !isCallKey(msg.what))) return reply(false, "bad-request");
             return attempt(async () => {
+              // linked to Discord: change it directly; otherwise press its shortcut
+              if (msg.app === "discord" && (await o.discord?.toggle(msg.what === "deafen" ? "deaf" : "mute"))) return;
               if (!(await o.live!.callMute(msg.app, msg.what))) throw new Error("no-call");
             });
           case "spotify": {
@@ -220,6 +230,40 @@ export function startServer(o: AgentOptions) {
 
 const html = (body: string) => new Response(body, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 const seeOther = (to: string) => new Response(null, { status: 303, headers: { location: to } });
+
+/** The PC-only Discord connection page and its steps. */
+async function discordRoute(req: Request, path: string, o: AgentOptions, dc: Discord): Promise<Response> {
+  const page = (extra: { message?: string; error?: string } = {}) => html(discordPage({ discord: dc, port: o.port, spanish: o.spanish, ...extra }));
+  const s = (es: string, en: string) => (o.spanish ? es : en);
+  if (req.method === "POST") {
+    // a form on another site can't change the Discord connection
+    const origin = req.headers.get("origin");
+    if (!origin || !hostAllowed(URL.parse(origin)?.host ?? null)) return text("forbidden: bad origin", 403);
+    if (path === "/discord/app") {
+      const form = await req.formData().catch(() => null);
+      const id = String(form?.get("clientId") ?? "").trim();
+      const secret = String(form?.get("clientSecret") ?? "").trim();
+      if (!isDiscordId(id) || !isDiscordSecret(secret)) return page({ error: s("Revisa el Client ID (solo números) y el Client Secret.", "Check the Client ID (digits only) and the Client Secret.") });
+      await dc.setApp(id, secret);
+      return seeOther("/discord");
+    }
+    if (path === "/discord/connect") {
+      try {
+        await dc.authorize();
+        return page({ message: s("Discord conectado.", "Discord connected.") });
+      } catch (e: any) {
+        return page({ error: e.message });
+      }
+    }
+    if (path === "/discord/disconnect") {
+      await dc.disconnect();
+      return seeOther("/discord");
+    }
+    return text("not found", 404);
+  }
+  if (path === "/discord") return page();
+  return text("not found", 404);
+}
 
 /** The PC-only Spotify connection page and its steps. */
 async function spotifyRoute(req: Request, path: string, o: AgentOptions, sp: Spotify): Promise<Response> {

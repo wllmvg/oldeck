@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Ask, LiveState, PhoneSettings } from "./types";
+import type { Ask, DiscordState, LiveState, PhoneSettings } from "./types";
 
 export type PressResult = { ok: boolean; error?: string };
 const TIMEOUT_MS = 6000;
@@ -11,6 +11,8 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
   const [live, setLive] = useState<LiveState | null>(null);
   const [settings, setSettings] = useState<PhoneSettings | null>(null);
   const [asks, setAsks] = useState<Ask[]>([]);
+  // undefined until the agent says; null when Discord is not set up on the PC
+  const [discord, setDiscord] = useState<DiscordState | null | undefined>(undefined);
   const ws = useRef<WebSocket | null>(null);
   const pending = useRef(new Map<number, (r: PressResult) => void>());
   const cb = useRef({ onLayout, onUnpaired });
@@ -35,6 +37,7 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
         } else if (msg.type === "state") setLive(msg.state);
         else if (msg.type === "settings") setSettings(msg.settings);
         else if (msg.type === "asks") setAsks(msg.asks);
+        else if (msg.type === "discord") setDiscord(msg.discord);
         else if (msg.type === "layout") cb.current.onLayout();
       };
       s.onclose = async () => {
@@ -75,5 +78,5 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
       s.send(JSON.stringify({ ...msg, reqId }));
     });
 
-  return { online, live, settings, asks, send };
+  return { online, live, settings, asks, discord, send };
 }

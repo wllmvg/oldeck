@@ -35,7 +35,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
   useEffect(() => {
     loadLayout();
   }, [loadLayout]);
-  const { online, live, settings, asks, send } = useAgent(loadLayout, onUnpaired);
+  const { online, live, settings, asks, discord, send } = useAgent(loadLayout, onUnpaired);
 
   const say = (msg: string, ok = false) => {
     setToast({ msg, ok });
@@ -85,7 +85,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
     return r;
   };
   const onPress = (item: Item) => request({ type: "press", itemId: item.id }, item.label);
-  const ctx: Ctx = { t, locale, live, asks, send: (msg) => request(msg, t.control) };
+  const ctx: Ctx = { t, locale, live, asks, discord, send: (msg) => request(msg, t.control) };
 
   const down = (e: PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;

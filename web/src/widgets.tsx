@@ -5,7 +5,8 @@ import { OnAirFull, OnAirGlance } from "./onair";
 import { SpeedFull, SpeedGlance, SystemFull, SystemGlance, WeatherFull, WeatherGlance } from "./monitor";
 import { ClaudeFull, ClaudeGlance } from "./claude";
 import { SpotifyFull, SpotifyGlance } from "./spotify";
-import type { Ask, Item, LiveState, MediaInfo } from "./types";
+import { DiscordFull, DiscordGlance } from "./discord";
+import type { Ask, DiscordState, Item, LiveState, MediaInfo } from "./types";
 
 /** What every widget gets: texts, the PC's live state and a way to ask the PC for something. */
 export interface Ctx {
@@ -14,6 +15,8 @@ export interface Ctx {
   live: LiveState | null;
   /** Claude Code prompts waiting for an answer */
   asks: Ask[];
+  /** the voice call on the PC's Discord; null when not set up */
+  discord: DiscordState | null | undefined;
   send: (msg: object) => Promise<PressResult>;
 }
 
@@ -42,6 +45,7 @@ export function Glance({ item, ctx }: { item: Item; ctx: Ctx }) {
   if (item.widget === "speedtest") return <SpeedGlance item={item} ctx={ctx} />;
   if (item.widget === "onair") return <OnAirGlance item={item} ctx={ctx} />;
   if (item.widget === "claude") return <ClaudeGlance item={item} ctx={ctx} />;
+  if (item.widget === "discord") return <DiscordGlance item={item} ctx={ctx} />;
   if (item.widget === "spotify") return <SpotifyGlance item={item} ctx={ctx} />;
   if (item.widget === "nowplaying") {
     const m = ctx.live?.media;
@@ -91,6 +95,7 @@ export function Full({ item, ctx }: { item: Item; ctx: Ctx }) {
   if (item.widget === "speedtest") return <SpeedFull ctx={ctx} />;
   if (item.widget === "onair") return <OnAirFull ctx={ctx} />;
   if (item.widget === "claude") return <ClaudeFull ctx={ctx} />;
+  if (item.widget === "discord") return <DiscordFull ctx={ctx} />;
   if (item.widget === "spotify") return <SpotifyFull ctx={ctx} />;
   if (item.widget === "nowplaying") {
     const m = ctx.live?.media;

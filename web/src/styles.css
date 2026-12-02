@@ -2099,3 +2099,123 @@ button:disabled {
     transition: none;
   }
 }
+
+/* ---------- discord ---------- */
+.dc-glance {
+  min-height: 0;
+  display: grid;
+  align-content: end;
+  gap: 8px;
+  margin-top: auto;
+}
+.dc-channel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dc-faces {
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 100px;
+  overflow: hidden;
+}
+.dc-faces li {
+  position: relative;
+}
+.dc-avatar {
+  display: block;
+  border-radius: 50%;
+  background: var(--key);
+  box-shadow: 0 0 0 2px transparent;
+  transition: box-shadow 120ms var(--ease);
+}
+/* Discord's own cue for "talking": a green ring */
+.dc-avatar.speaking {
+  box-shadow: 0 0 0 3px var(--ok, #34d399);
+}
+.dc-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--err);
+  font-size: 14px;
+}
+.dc-full {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) 2fr;
+  gap: 16px;
+}
+.dc-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.dc-head {
+  display: grid;
+  gap: 2px;
+}
+.dc-head b {
+  font-size: 18px;
+  font-weight: 600;
+}
+.dc-buttons {
+  display: grid;
+  gap: 8px;
+}
+.btn.dc-on {
+  color: var(--err);
+}
+.dc-list-wrap {
+  min-height: 0;
+  overflow: auto;
+}
+.dc-list {
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 6px;
+}
+.dc-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--key);
+  color: var(--text-2);
+}
+.dc-list li.speaking {
+  color: var(--text);
+}
+.dc-list .ti {
+  color: var(--err);
+  font-size: 18px;
+}
+.dc-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dc-avatar {
+    transition: none;
+  }
+}

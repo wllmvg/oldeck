@@ -12,6 +12,7 @@ import { createAwayLock } from "./away";
 import { openTarget } from "./actions";
 import { createLive } from "./live";
 import { createSpotify } from "./spotify";
+import { createDiscord } from "./discord";
 import { WinHelper } from "./win/helper";
 import { dataDir, loadSettings, savePhoneSettings, type PhoneSettings } from "./config";
 import { loadLayout, saveLayout, type Layout } from "./layout";
@@ -49,6 +50,8 @@ const asks = createAsks((list) => server.publish("all", JSON.stringify({ type: "
 const helper = new WinHelper();
 const spotify = createSpotify(settings.port);
 await spotify.loaded;
+const discord = createDiscord(settings.port, () => server.publish("all", JSON.stringify({ type: "discord", discord: discord.state() })));
+await discord.loaded;
 const { live, start: startLive } = createLive(helper, settings.weather, spotify);
 const server = startServer({
   port: settings.port,
@@ -75,6 +78,7 @@ const server = startServer({
     server.publish("all", JSON.stringify({ type: "settings", settings: phoneSettings }));
   },
   spotify,
+  discord,
   claude: { asks, hookToken, chat: live.chat },
   phones: createAwayLock(() => live.lock(), () => phoneSettings.lockAfter * 1000),
 });
@@ -88,6 +92,7 @@ startLive(
   },
   () => server.subscriberCount("all") > 0,
 );
+discord.start();
 process.on("exit", () => helper.stop());
 
 async function openSpotifyIfClosed() {

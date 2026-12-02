@@ -9,6 +9,7 @@ import { chatFrom, describe as describeSession, usageFrom } from "../src/agent/c
 import { withHook } from "../src/agent/claude-hooks";
 import { createSpotify, parseAction, parseLrc } from "../src/agent/spotify";
 import { consentApp } from "../src/agent/calls";
+import { decodeFrames, encodeFrame, isDiscordId, memberFrom } from "../src/agent/discord";
 import type { PhoneSettings } from "../src/agent/config";
 import { hostAllowed } from "../src/agent/guard";
 import { parseCombo } from "../src/agent/keys";
@@ -389,6 +390,23 @@ describe("spotify", () => {
       { t: 40000, text: "" },
       { t: 62000, text: "Otra vez" },
     ]);
+  });
+});
+
+describe("discord", () => {
+  test("pipe frames survive being split and joined", () => {
+    const both = Buffer.concat([encodeFrame(1, { a: 1 }), encodeFrame(3, { b: "ñ" })]);
+    const first = decodeFrames(both.subarray(0, 20));
+    expect(first.frames).toEqual([{ op: 1, data: { a: 1 } }]);
+    const rest = decodeFrames(Buffer.concat([first.rest, both.subarray(20)]));
+    expect(rest.frames).toEqual([{ op: 3, data: { b: "ñ" } }]);
+    expect(rest.rest.length).toBe(0);
+  });
+  test("a voice state becomes a call member", () => {
+    const m = memberFrom({ nick: "", user: { id: "80351110224678912", username: "nelly", global_name: "Nelly", avatar: "abc" }, voice_state: { self_mute: true, deaf: false } });
+    expect(m).toEqual({ id: "80351110224678912", name: "Nelly", avatar: "https://cdn.discordapp.com/avatars/80351110224678912/abc.png?size=64", speaking: false, mute: true, deaf: false });
+    expect(memberFrom({ user: { id: "80351110224678912", username: "x" } }).avatar).toMatch(/embed\/avatars\/\d\.png$/);
+    expect(isDiscordId("80351110224678912") && !isDiscordId("80351110224678912&x")).toBe(true);
   });
 });
 
