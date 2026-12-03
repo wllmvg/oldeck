@@ -72,3 +72,25 @@ export function minGrid(l: Layout): { cols: number; rows: number } {
     rows: Math.max(1, ...all.map((b) => b.row + b.h - 1)),
   };
 }
+
+/** Adds a ready-made item (from the library or a template) at a free box; null when it doesn't fit there. */
+export function addItem(l: Layout, p: number, it: Omit<Item, "id">, col: number, row: number): { layout: Layout; id: string } | null {
+  const b = { col, row, w: it.w ?? 1, h: it.h ?? 1 };
+  if (!fits(l, l.pages[p]!, b)) return null;
+  const id = newId(l, it.kind === "widget" ? (it.widget ?? "widget") : "key");
+  return { layout: withPage(l, p, (page) => ({ ...page, items: [...page.items, { ...it, id, col, row }] })), id };
+}
+
+/** The first free top-left cell (reading order) where a w × h box fits, or null. */
+export function firstFree(l: Layout, p: number, w: number, h: number): { col: number; row: number } | null {
+  for (let row = 1; row <= l.rows; row++) for (let col = 1; col <= l.cols; col++) if (fits(l, l.pages[p]!, { col, row, w, h })) return { col, row };
+  return null;
+}
+
+/** A new page built from a template; items that don't fit this grid are left out. */
+export function addTemplatePage(l: Layout, name: string, icon: string, items: Omit<Item, "id">[]): Layout {
+  let next: Layout = { ...l, pages: [...l.pages, { id: newId(l, "page"), name, icon, items: [] }] };
+  const p = next.pages.length - 1;
+  for (const it of items) next = addItem(next, p, it, it.col, it.row)?.layout ?? next;
+  return next;
+}

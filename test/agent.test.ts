@@ -15,7 +15,8 @@ import type { PhoneSettings } from "../src/agent/config";
 import { hostAllowed } from "../src/agent/guard";
 import { parseCombo } from "../src/agent/keys";
 import { defaultLayout, saveLayout, validateLayout, type Action } from "../src/agent/layout";
-import { addKey, minGrid, place, removePage } from "../web/src/edit/ops";
+import { addItem, addKey, addTemplatePage, firstFree, minGrid, place, removePage } from "../web/src/edit/ops";
+import { library, templates } from "../web/src/templates";
 import { COOKIE, MAX_TRIES, Pairing, readCookie } from "../src/agent/pairing";
 import { storageFrom, systemFrom, type Live } from "../src/agent/live";
 import { statsFrom, wifiFrom } from "../src/agent/net";
@@ -536,5 +537,29 @@ describe("my league stats", () => {
     expect(opggRegion("LA1")).toBe("LAN");
     expect(opggRegion("euw1")).toBe("EUW");
     expect(opggRegion("XX9")).toBeNull();
+  });
+});
+
+describe("PC studio templates and library", () => {
+  const names = Object.fromEntries(["clock", "nowplaying", "mixer", "system", "weather", "speedtest", "onair", "claude", "spotify", "discord", "steam", "storage", "network", "lol"].map((w) => [w, w])) as any;
+  test("every template becomes a valid page with all its items", () => {
+    for (const spanish of [true, false])
+      for (const tpl of templates(spanish)) {
+        const l = addTemplatePage(defaultLayout(spanish), tpl.name, tpl.icon, tpl.items);
+        expect(validateLayout(l)).toEqual([]);
+        expect(l.pages.at(-1)!.items.length).toBe(tpl.items.length);
+      }
+  });
+  test("every library item is valid on an empty page", () => {
+    for (const it of library(true, names)) {
+      const l = { version: 1 as const, cols: 8, rows: 3, pages: [{ id: "p", name: "P", items: [] }] };
+      const at = firstFree(l, 0, it.w ?? 1, it.h ?? 1)!;
+      const r = addItem(l, 0, it, at.col, at.row)!;
+      expect(validateLayout(r.layout)).toEqual([]);
+    }
+  });
+  test("a full page has no free spot", () => {
+    const l = defaultLayout(true);
+    expect(firstFree(l, 0, 3, 3)).toBeNull();
   });
 });

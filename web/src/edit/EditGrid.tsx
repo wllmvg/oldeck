@@ -17,6 +17,8 @@ export function EditGrid(props: {
   onSelect: (id: string) => void;
   onPlace: (id: string, b: Box) => void;
   onAdd: (col: number, row: number) => void;
+  /** something dragged in from outside the grid (the PC's library) was dropped on an empty cell */
+  onDrop?: (col: number, row: number) => void;
 }) {
   const { layout: l, t } = props;
   const page = l.pages[props.page]!;
@@ -86,7 +88,10 @@ export function EditGrid(props: {
       {Array.from({ length: l.rows }, (_, r) =>
         Array.from({ length: l.cols }, (_, c) =>
           taken.has(`${c + 1},${r + 1}`) ? null : (
-            <button key={`${c},${r}`} className="cell" style={{ gridColumn: c + 1, gridRow: r + 1 }} aria-label={`${t.addAt} ${c + 1}, ${t.row} ${r + 1}`} onClick={() => props.onAdd(c + 1, r + 1)}>
+            <button key={`${c},${r}`} className="cell" style={{ gridColumn: c + 1, gridRow: r + 1 }} aria-label={`${t.addAt} ${c + 1}, ${t.row} ${r + 1}`} onClick={() => props.onAdd(c + 1, r + 1)}
+              onDragOver={props.onDrop && ((e) => e.preventDefault())}
+              onDrop={props.onDrop && ((e) => (e.preventDefault(), props.onDrop!(c + 1, r + 1)))}
+            >
               <i className="ti ti-plus" aria-hidden="true" />
             </button>
           ),
