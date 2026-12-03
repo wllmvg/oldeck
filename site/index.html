@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>oldeck: tu teléfono viejo, el panel de tu PC</title>
+<meta name="description" content="oldeck convierte cualquier teléfono, desde su navegador, en un panel de teclas y monitoreo para tu PC con Windows. Sin app, sin cuenta, sin nube.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main" data-i18n="skip">Saltar al contenido</a>
+
+<header class="top">
+  <a class="brand" href="#" aria-label="oldeck">
+    <svg class="mark" viewBox="0 0 20 20" aria-hidden="true"><rect x="1" y="1" width="8" height="8" rx="2.5" fill="#22d3ee"/><rect x="11" y="1" width="8" height="8" rx="2.5" fill="#b86e0c"/><rect x="1" y="11" width="8" height="8" rx="2.5" fill="#6c5ce7"/><rect x="11" y="11" width="8" height="8" rx="2.5" fill="#1e1e1e" stroke="#3a3a3a"/></svg>
+    oldeck
+  </a>
+  <nav class="links" aria-label="Secciones">
+    <a href="#como" data-i18n="navHow">Cómo funciona</a>
+    <a href="#funciones" data-i18n="navFeatures">Funciones</a>
+    <a href="#instalar" data-i18n="navInstall">Instalar</a>
+    <a href="https://github.com/wllmvg/oldeck" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#brand-github"/></svg>GitHub</a>
+  </nav>
+  <button class="lang" type="button" id="lang" aria-label="English">EN</button>
+  <a class="btn primary" id="open-panel" href="http://localhost:7420/">
+    <span data-i18n="openPanel">Abrir el panel</span>
+    <svg class="i" aria-hidden="true"><use href="assets/icons.svg#arrow-right"/></svg>
+  </a>
+</header>
+
+<main id="main">
+<!-- ============ hero: the same task twice ============ -->
+<section class="hero">
+  <div class="hero-copy">
+    <h1 data-i18n-html="heroTitle">Siete ventanas.<br>O <em>un toque.</em></h1>
+    <div class="hero-side">
+      <p data-i18n="heroLead">oldeck convierte un teléfono viejo en el panel de tu PC con Windows. Atajos, música, Claude Code y el estado del PC, a un toque y sin cambiar de ventana.</p>
+      <ul class="facts">
+        <li><svg class="i" aria-hidden="true"><use href="assets/icons.svg#brand-windows"/></svg><span data-i18n="factWin">Windows 10 y 11</span></li>
+        <li><svg class="i" aria-hidden="true"><use href="assets/icons.svg#device-mobile"/></svg><span data-i18n="factPhone">Cualquier teléfono con navegador</span></li>
+        <li><svg class="i" aria-hidden="true"><use href="assets/icons.svg#cloud-off"/></svg><span data-i18n="factLocal">Sin app, sin cuenta, sin nube</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="race" id="race" aria-label="Comparación animada" data-i18n-aria="raceLabel">
+    <figure class="side before">
+      <figcaption><span data-i18n="beforeCap">Sin oldeck: saltar la canción mientras programas</span><b class="tally bad" id="tally-before">Alt+Tab ×0</b></figcaption>
+      <div class="monitor" aria-hidden="true">
+        <div class="win w-code" data-win="0"><i class="tb"></i><div class="code"><span style="width:62%"></span><span style="width:40%;margin-left:8%"></span><span style="width:54%;margin-left:8%"></span><span style="width:30%;margin-left:16%"></span><span style="width:48%;margin-left:8%"></span><span style="width:22%"></span></div></div>
+        <div class="win w-web" data-win="1"><i class="tb"></i><div class="web"><span></span><span></span><span></span></div></div>
+        <div class="win w-chat" data-win="2"><i class="tb"></i><div class="chat"><span></span><span class="me"></span><span></span></div></div>
+        <div class="win w-term" data-win="3"><i class="tb"></i><div class="term"><span></span><span></span><span></span><span></span></div></div>
+        <div class="win w-music" data-win="4"><i class="tb"></i><div class="music"><span class="art"></span><span class="t" id="mon-track">Lofi beats · Chillhop</span><span class="ctl"><svg class="i"><use href="assets/icons.svg#player-skip-back"/></svg><svg class="i"><use href="assets/icons.svg#player-pause"/></svg><svg class="i" id="mon-next"><use href="assets/icons.svg#player-skip-forward"/></svg></span></div></div>
+        <div class="switcher" id="switcher"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="cursor" id="cursor"></div>
+      </div>
+    </figure>
+
+    <figure class="side after">
+      <figcaption><span data-i18n="afterCap">Con oldeck: el mismo gesto en el teléfono</span><b class="tally good" id="tally-after">0 toques</b></figcaption>
+      <div class="phone" aria-hidden="true">
+        <div class="status"><b>mi-pc</b><span data-i18n="home">Inicio</span></div>
+        <div class="deck">
+          <div class="k wd np"><span class="art"></span><span class="np-t"><small data-i18n="playing">Sonando</small><b id="ph-track">Lofi beats · Chillhop</b></span></div>
+          <div class="k ai"><svg class="i"><use href="assets/icons.svg#sparkles"/></svg><span>Claude</span></div>
+          <div class="k sys"><svg class="i"><use href="assets/icons.svg#screenshot"/></svg><span data-i18n="kSnip">Recorte</span></div>
+          <div class="k game"><svg class="i"><use href="assets/icons.svg#video"/></svg><span>Clip 30 s</span></div>
+          <div class="k"><svg class="i"><use href="assets/icons.svg#folder"/></svg><span data-i18n="kFiles">Archivos</span></div>
+          <div class="k"><svg class="i"><use href="assets/icons.svg#brand-vscode"/></svg><span>VS Code</span></div>
+          <div class="k sys"><svg class="i"><use href="assets/icons.svg#settings"/></svg><span data-i18n="kSettings">Ajustes</span></div>
+          <div class="k med"><svg class="i"><use href="assets/icons.svg#player-skip-back"/></svg><span data-i18n="kPrev">Anterior</span></div>
+          <div class="k med"><svg class="i"><use href="assets/icons.svg#player-play"/></svg><span>Play</span></div>
+          <div class="k med" id="ph-next"><svg class="i"><use href="assets/icons.svg#player-skip-forward"/></svg><span data-i18n="kNext">Siguiente</span></div>
+          <div class="k med"><svg class="i"><use href="assets/icons.svg#volume-2"/></svg><span>Vol −</span></div>
+          <div class="k med"><svg class="i"><use href="assets/icons.svg#volume"/></svg><span>Vol +</span></div>
+        </div>
+        <div class="dots"><i class="on"></i><i></i><i></i><i></i></div>
+        <p class="ok" id="ph-ok"><svg class="i"><use href="assets/icons.svg#check"/></svg><span data-i18n="done">Hecho</span></p>
+      </div>
+    </figure>
+  </div>
+  <p class="sample" data-i18n="sample">Simulación con datos de ejemplo.</p>
+</section>
+
+<!-- ============ how it works ============ -->
+<section class="sec" id="como">
+  <h2 data-i18n="howTitle">Tres pasos y el teléfono es tu panel</h2>
+  <p class="lead" data-i18n="howLead">Un programa pequeño corre en tu PC. El teléfono solo abre una página web en tu Wi‑Fi: no instalas nada en él.</p>
+  <ol class="steps">
+    <li>
+      <div class="shot term-shot" aria-hidden="true">
+        <i class="tb"><b></b><b></b><b></b></i>
+        <pre><span class="dim">PS&gt;</span> bun run start
+<span class="ok-t">oldeck</span> <span data-i18n="tReady">listo en</span> http://192.168.1.20:7420
+PIN  <b>482 913</b></pre>
+        <div class="qr" id="qr"></div>
+      </div>
+      <h3><span class="n">1</span><span data-i18n="s1t">Arranca oldeck en el PC</span></h3>
+      <p data-i18n="s1p">La consola muestra la dirección, un PIN y un código QR. Puede arrancar solo con Windows.</p>
+    </li>
+    <li>
+      <div class="shot pair-shot" aria-hidden="true">
+        <div class="tall">
+          <svg class="i big"><use href="assets/icons.svg#qrcode"/></svg>
+          <b data-i18n="pairWith">Conectar con mi-pc</b>
+          <span class="pin"><i>4</i><i>8</i><i>2</i><i>9</i><i>1</i><i>3</i></span>
+          <span class="go" data-i18n="pairGo">Conectar</span>
+        </div>
+      </div>
+      <h3><span class="n">2</span><span data-i18n="s2t">Escanea el QR con el teléfono</span></h3>
+      <p data-i18n="s2p">En el mismo Wi‑Fi. El PIN empareja el teléfono una sola vez y queda guardado.</p>
+    </li>
+    <li>
+      <div class="shot mini-shot" aria-hidden="true">
+        <div class="mini">
+          <i class="wd"></i><i class="ai"></i><i class="sys"></i><i class="game"></i><i></i><i></i><i class="sys"></i><i class="med"></i><i class="med"></i><i class="med tap"></i><i class="med"></i><i class="med"></i>
+        </div>
+      </div>
+      <h3><span class="n">3</span><span data-i18n="s3t">Toca</span></h3>
+      <p data-i18n="s3p">Cada tecla confirma si funcionó. El panel salta solo a la página de la app que tienes al frente.</p>
+    </li>
+  </ol>
+</section>
+
+<!-- ============ features ============ -->
+<section class="sec" id="funciones">
+  <h2 data-i18n="featTitle">Lo que hace</h2>
+
+  <article class="feat">
+    <div class="feat-copy">
+      <h3><span data-i18n="fClaudeT">Responde a Claude Code sin soltar lo que haces</span></h3>
+      <p data-i18n="fClaudeP">Los permisos y las preguntas de Claude Code aparecen en el teléfono: Permitir, Denegar o elegir una opción. También ves las sesiones recientes y los tokens de la ventana de 5 horas.</p>
+    </div>
+    <div class="shot phone-sheet" aria-hidden="true">
+      <div class="sheet">
+        <small><svg class="i"><use href="assets/icons.svg#sparkles"/></svg><span data-i18n="askTitle">Claude pide permiso</span></small>
+        <b data-i18n="askWhat">Ejecutar un comando</b>
+        <code>bun test</code>
+        <span class="row"><span class="b deny" data-i18n="deny">Denegar</span><span class="b allow" data-i18n="allow">Permitir</span></span>
+      </div>
+    </div>
+  </article>
+
+  <article class="feat flip">
+    <div class="feat-copy">
+      <h3><span data-i18n="fFollowT">El panel sigue a la app que tienes al frente</span></h3>
+      <p data-i18n="fFollowP">Cada página puede tener sus apps. Pasas a VS Code y aparecen tus atajos de código; abres League of Legends y aparece la partida. Se puede apagar.</p>
+    </div>
+    <div class="shot follow" id="follow" aria-hidden="true">
+      <div class="f-mon"><svg class="i"><use href="assets/icons.svg#brand-vscode"/></svg><span>VS Code</span></div>
+      <svg class="i arrow"><use href="assets/icons.svg#arrow-right"/></svg>
+      <div class="f-phone"><b>Código</b><span class="mini"><i class="sys"></i><i class="ai"></i><i></i><i class="sys"></i><i></i><i class="ai"></i></span></div>
+    </div>
+  </article>
+
+  <article class="feat">
+    <div class="feat-copy">
+      <h3><span data-i18n="fSysT">El estado del PC, siempre a la vista</span></h3>
+      <p data-i18n="fSysP">CPU, RAM, GPU, red y temperaturas en vivo; espacio en los discos, latencia de internet y un test de velocidad cuando lo pidas.</p>
+    </div>
+    <div class="shot meters" aria-hidden="true">
+      <div class="meter"><span>CPU</span><i style="--v:23%"></i><b>23 %</b></div>
+      <div class="meter"><span>RAM</span><i style="--v:61%"></i><b>61 %</b></div>
+      <div class="meter"><span>GPU</span><i style="--v:38%"></i><b>38 %</b></div>
+      <div class="meter"><span>°C</span><i style="--v:54%" class="warm"></i><b>54 °C</b></div>
+      <div class="meter"><span>Ping</span><i style="--v:12%" class="good"></i><b>18 ms</b></div>
+    </div>
+  </article>
+
+  <article class="feat flip">
+    <div class="feat-copy">
+      <h3><span data-i18n="fLolT">Tu partida de League of Legends</span></h3>
+      <p data-i18n="fLolP">Elige campeón y ves builds, enfrentamientos y tus propias estadísticas con él, con consejos según tus números.</p>
+    </div>
+    <div class="shot lol" aria-hidden="true">
+      <div class="champ"><span class="face"></span><span><small data-i18n="lolYou">Tú con</small><b>Ahri · Mid</b></span></div>
+      <dl><div><dt data-i18n="lolWin">Victorias</dt><dd>58 %</dd></div><div><dt>KDA</dt><dd>3,4</dd></div><div><dt>CS/min</dt><dd>7,1</dd></div></dl>
+      <p class="tip"><svg class="i"><use href="assets/icons.svg#bulb"/></svg><span data-i18n="lolTip">Mueres 6,8 veces por partida: juega más atrás antes del minuto 15.</span></p>
+    </div>
+  </article>
+
+  <ul class="more">
+    <li><svg class="i" aria-hidden="true"><use href="assets/icons.svg#music"/></svg><span data-i18n="mMusic">Música, carátula y volumen por app</span></li>
+    <li><svg class="i" aria-hidden="true"><use href="assets/icons.svg#brand-spotify"/></svg><span data-i18n="mSpotify">Spotify con letras y listas</span></li>
+    <li><svg class="i" aria-hidden="true"><use href="assets/icons.svg#brand-discord"/></svg><span data-i18n="mDiscord">Discord y llamadas</span></li>
+    <li><svg class="i" aria-hidden="true"><use href="assets/icons.svg#brand-steam"/></svg><span data-i18n="mSteam">Amigos de Steam y descargas</span></li>
+    <li><svg class="i" aria-hidden="true"><use href="assets/icons.svg#microphone"/></svg><span data-i18n="mOnAir">On Air: quién usa tu micrófono</span></li>
+    <li><svg class="i" aria-hidden="true"><use href="assets/icons.svg#keyboard"/></svg><span data-i18n="mKeys">Atajos, texto y macros</span></li>
+    <li><svg class="i" aria-hidden="true"><use href="assets/icons.svg#cloud"/></svg><span data-i18n="mWeather">Clima de tu ciudad</span></li>
+    <li><svg class="i" aria-hidden="true"><use href="assets/icons.svg#lock"/></svg><span data-i18n="mLock">Bloquea Windows si te alejas</span></li>
+  </ul>
+</section>
+
+<!-- ============ customize on the PC ============ -->
+<section class="sec studio-sec">
+  <div class="studio-copy">
+    <h2 data-i18n="studioTitle">Lo armas a tu gusto desde el PC</h2>
+    <p class="lead" data-i18n="studioLead">En el PC, oldeck abre un centro de personalización: el teléfono es el lienzo. Arrastra teclas y widgets, cambia iconos y colores, añade páginas desde plantillas y revisa tus conexiones.</p>
+  </div>
+  <div class="studio" aria-hidden="true">
+    <div class="st-head"><b>mi-pc</b><span data-i18n="studio">· Centro del panel</span><i class="save" data-i18n="save">Guardar</i></div>
+    <div class="st-desk">
+      <div class="st-pages"><i class="on"></i><i></i><i></i><i></i></div>
+      <div class="st-phone"><i class="wd"></i><i class="ai"></i><i class="sys sel"></i><i class="game"></i><i></i><i></i><i class="sys"></i><i class="med"></i><i class="med"></i><i class="med"></i><i class="add"></i><i class="add"></i></div>
+    </div>
+    <div class="st-drawer">
+      <div class="st-tabs"><span class="on" data-i18n="tabKeys">Teclas</span><span data-i18n="tabTpl">Plantillas</span><span data-i18n="tabConn">Conexiones</span></div>
+      <div class="st-tpls">
+        <div><span class="mini"><i class="wd"></i><i class="game"></i><i class="game"></i><i class="game"></i><i class="med"></i><i class="med"></i></span><b>Gamer</b></div>
+        <div><span class="mini"><i class="wd"></i><i class="med"></i><i class="med"></i><i class="med"></i><i class="med"></i><i class="med"></i></span><b data-i18n="tplMusic">Música</b></div>
+        <div><span class="mini"><i class="wd"></i><i></i><i></i><i class="ai"></i><i class="sys"></i><i class="sys"></i></span><b data-i18n="tplWork">Trabajo</b></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ private by design ============ -->
+<section class="sec private">
+  <h2 data-i18n="privTitle">Tuyo y local</h2>
+  <ul>
+    <li><b data-i18n="p1t">Sin nube ni cuentas</b><span data-i18n="p1p">Todo corre en tu PC. Nada sale de él salvo lo que una función necesita, como el clima.</span></li>
+    <li><b data-i18n="p2t">Emparejado con PIN</b><span data-i18n="p2p">Solo los teléfonos que emparejas pueden tocar el panel. La edición completa solo se abre en el propio PC.</span></li>
+    <li><b data-i18n="p3t">Solo tu Wi‑Fi</b><span data-i18n="p3p">El teléfono habla con el PC por la red de tu casa. Código abierto, licencia MIT.</span></li>
+  </ul>
+</section>
+
+<!-- ============ install ============ -->
+<section class="sec" id="instalar">
+  <h2 data-i18n="instTitle">Instálalo en tu PC</h2>
+  <p class="lead" data-i18n="instLead">Necesitas Windows 10 u 11 y unos cinco minutos. Los comandos van en PowerShell.</p>
+  <ol class="install" id="install-steps">
+    <li>
+      <h3 data-i18n="i1t">Instala Bun</h3>
+      <p data-i18n="i1p">Es el entorno que ejecuta oldeck.</p>
+      <div class="cmd"><code>powershell -c "irm bun.sh/install.ps1 | iex"</code><button type="button" class="copy" aria-label="Copiar"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#copy"/></svg></button></div>
+    </li>
+    <li>
+      <h3 data-i18n="i2t">Descarga oldeck</h3>
+      <p data-i18n="i2p">Con Git, o descarga el ZIP desde GitHub y descomprímelo.</p>
+      <div class="cmd"><code>git clone https://github.com/wllmvg/oldeck; cd oldeck</code><button type="button" class="copy" aria-label="Copiar"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#copy"/></svg></button></div>
+    </li>
+    <li>
+      <h3 data-i18n="i3t">Instala y arranca</h3>
+      <p data-i18n="i3p">La consola muestra la dirección para el teléfono, el PIN y el QR.</p>
+      <div class="cmd"><code>bun install; bun run start</code><button type="button" class="copy" aria-label="Copiar"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#copy"/></svg></button></div>
+    </li>
+    <li>
+      <h3 data-i18n="i4t">Conecta el teléfono</h3>
+      <p data-i18n-html="i4p">Escanéalo con el teléfono en el mismo Wi‑Fi. Si no carga, pon tu red como <b>Privada</b> en Configuración → Red e Internet y permite a Bun en el firewall cuando Windows pregunte.</p>
+    </li>
+    <li>
+      <h3 data-i18n="i5t">Que arranque con Windows (opcional)</h3>
+      <div class="cmd"><code>bun run autostart:on</code><button type="button" class="copy" aria-label="Copiar"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#copy"/></svg></button></div>
+    </li>
+  </ol>
+  <p class="after-install"><a class="btn" href="https://github.com/wllmvg/oldeck#readme" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#brand-github"/></svg><span data-i18n="readme">Guía completa y solución de problemas</span></a></p>
+</section>
+</main>
+
+<footer class="foot">
+  <span>oldeck · <span data-i18n="license">Código abierto, licencia MIT</span></span>
+  <a href="https://github.com/wllmvg/oldeck" target="_blank" rel="noopener">github.com/wllmvg/oldeck</a>
+</footer>
+
+<!-- shown when the panel button finds no agent on this PC -->
+<dialog class="setup" id="setup" aria-labelledby="setup-title">
+  <form method="dialog" class="setup-x"><button aria-label="Cerrar" data-i18n-aria="close"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#x"/></svg></button></form>
+  <svg class="i warn" aria-hidden="true"><use href="assets/icons.svg#alert-triangle"/></svg>
+  <h2 id="setup-title" data-i18n="noAgentT">No pudimos conectar con oldeck en este PC</h2>
+  <p id="setup-msg" data-i18n="noAgentP">El panel vive en tu PC, no en esta página. Si aún no lo tienes, instálalo y arráncalo una vez. Si ya está corriendo, tu navegador puede estar bloqueando el acceso a localhost: ábrelo directamente.</p>
+  <ol class="setup-steps">
+    <li data-i18n="d1">Instala Bun y descarga oldeck.</li>
+    <li data-i18n-html="d2">En la carpeta de oldeck, ejecuta <code>bun install</code> y <code>bun run start</code>.</li>
+    <li data-i18n="d3">Vuelve aquí y pulsa Reintentar.</li>
+  </ol>
+  <div class="setup-actions">
+    <a class="btn" href="#instalar" id="setup-steps" data-i18n="seeSteps">Ver los pasos completos</a>
+    <button class="btn" type="button" id="setup-retry"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#refresh"/></svg><span data-i18n="retry">Reintentar</span></button>
+    <a class="btn primary" id="setup-anyway" href="http://localhost:7420/"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#external-link"/></svg><span data-i18n="anyway">Ya está corriendo: abrir</span></a>
+  </div>
+</dialog>
+
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
+</body>
+</html>
