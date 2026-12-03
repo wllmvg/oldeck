@@ -216,12 +216,21 @@ function BuildView({ ctx, b, v, name }: { ctx: Ctx; b: LolBuild; v: string; name
           </span>
         </section>
       )}
+    </div>
+  );
+}
+
+/** Riot's tips for the matchup and your champion, and who it struggles against. */
+function TipsView({ ctx, b, name }: { ctx: Ctx; b: LolBuild; name: (k: string) => string }) {
+  const { t } = ctx;
+  return (
+    <div className="lol-build lol-advice">
       {(b.tip || b.enemyTips.length > 0) && (
         <section>
           <h4>{t.lolVs(name(b.opponent ?? ""))}</h4>
           <ul className="lol-tips">
             {b.tip && <li lang="en">{b.tip}</li>}
-            {b.enemyTips.map((x, i) => (
+            {b.enemyTips.slice(0, b.tip ? 1 : 2).map((x, i) => (
               <li key={i}>{x}</li>
             ))}
           </ul>
@@ -231,7 +240,7 @@ function BuildView({ ctx, b, v, name }: { ctx: Ctx; b: LolBuild; v: string; name
         <section>
           <h4>{t.lolPlaying(name(b.champion))}</h4>
           <ul className="lol-tips">
-            {b.allyTips.map((x, i) => (
+            {b.allyTips.slice(0, 2).map((x, i) => (
               <li key={i}>{x}</li>
             ))}
           </ul>
@@ -309,6 +318,7 @@ export function LolFull({ ctx }: { ctx: Ctx }) {
   const [position, setPosition] = useState<LolPosition | null>(null);
   const [rival, setRival] = useState<string | null>(null);
   const [picking, setPicking] = useState<"champion" | "rival" | null>(null);
+  const [tab, setTab] = useState<"now" | "build" | "tips" | "me">("now");
   useEffect(() => setPosition(null), [a.position]); // a role swap in champion select resets your pick
   useEffect(() => setChampion(null), [a.champion]);
   useEffect(() => setRival(null), [a.rival]);
@@ -343,67 +353,90 @@ export function LolFull({ ctx }: { ctx: Ctx }) {
         onPick={(k) => (picking === "champion" ? setChampion(k) : setRival(k), setPicking(null))}
       />
     );
-  const main = (
-    <section className="lol-main">
-      <div className="lol-controls">
-        <button className="lol-chip" onClick={() => setPicking("champion")}>
-          <Champ v={v} k={c} size={28} /> {c ? name(c) : t.lolPickChampion}
+  const inGame = !!s?.game;
+  const shown = !inGame && tab === "now" ? "build" : tab;
+  const tabs = (
+    <span className="lol-tabs" role="tablist">
+      {(inGame ? (["now", "build", "tips", "me"] as const) : (["build", "tips", "me"] as const)).map((x) => (
+        <button key={x} role="tab" aria-selected={shown === x} className={shown === x ? "on" : ""} onClick={() => setTab(x)}>
+          {t.lolTabs[x]}
         </button>
-        <span className="lol-roles" role="group" aria-label={t.lolRole}>
-          {POSITIONS.map((x) => (
-            <button key={x} className={p === x ? "on" : ""} aria-pressed={p === x} aria-label={t.lolPositions[x]} title={t.lolPositions[x]} onClick={() => setPosition(x)}>
-              <i className={`ti ti-${POSITION_ICONS[x]}`} aria-hidden="true" />
-            </button>
-          ))}
-        </span>
-        <span className="lol-chip">
-          <button className="lol-chip-main" onClick={() => setPicking("rival")}>
-            {r ? <Champ v={v} k={r} size={28} /> : <i className="ti ti-swords" aria-hidden="true" />} {r ? `${t.lolVsShort} ${name(r)}` : t.lolPickRival}
+      ))}
+    </span>
+  );
+  const controls = (
+    <div className="lol-controls">
+      <button className="lol-chip" onClick={() => setPicking("champion")}>
+        <Champ v={v} k={c} size={28} /> {c ? name(c) : t.lolPickChampion}
+      </button>
+      <span className="lol-roles" role="group" aria-label={t.lolRole}>
+        {POSITIONS.map((x) => (
+          <button key={x} className={p === x ? "on" : ""} aria-pressed={p === x} aria-label={t.lolPositions[x]} title={t.lolPositions[x]} onClick={() => setPosition(x)}>
+            <i className={`ti ti-${POSITION_ICONS[x]}`} aria-hidden="true" />
           </button>
-          {r && (
-            <button className="ctl" aria-label={t.lolClearRival} onClick={() => setRival("")}>
-              <i className="ti ti-x" aria-hidden="true" />
-            </button>
-          )}
-        </span>
+        ))}
+      </span>
+      <span className="lol-chip">
+        <button className="lol-chip-main" onClick={() => setPicking("rival")}>
+          {r ? <Champ v={v} k={r} size={28} /> : <i className="ti ti-swords" aria-hidden="true" />} {r ? `${t.lolVsShort} ${name(r)}` : t.lolPickRival}
+        </button>
+        {r && (
+          <button className="ctl" aria-label={t.lolClearRival} onClick={() => setRival("")}>
+            <i className="ti ti-x" aria-hidden="true" />
+          </button>
+        )}
+      </span>
+    </div>
+  );
+  const pane =
+    shown === "me" ? (
+      <div className="lol-pane" key="me">
+        {c ? <MineView ctx={ctx} champion={c} position={p} name={name(c)} /> : <p className="w-sub">{t.lolPickFirst}</p>}
       </div>
-      <div className="lol-build-wrap">
+    ) : shown === "build" || shown === "tips" ? (
+      <div className="lol-pane" key={shown}>
+        {/* in a match the game already knows your champion; the rival is switched from "now" */}
+        {!inGame && controls}
         {!c && <p className="w-sub">{t.lolPickFirst}</p>}
-        {c && <MineView ctx={ctx} champion={c} position={p} name={name(c)} />}
         {c && build?.for === want && !build.b && !build.error && <p className="w-sub">{t.loading}</p>}
         {build?.for === want && build.error && <p className="err">{t.lolNoData}</p>}
-        {build?.for === want && build.b && v && <BuildView ctx={ctx} b={build.b} v={v} name={name} />}
+        {build?.for === want && build.b && v && (shown === "build" ? <BuildView ctx={ctx} b={build.b} v={v} name={name} /> : <TipsView ctx={ctx} b={build.b} name={name} />)}
       </div>
-    </section>
-  );
+    ) : null;
   if (s?.game) {
     const g = s.game;
     const foe = g.enemies.find((x) => x.key === r);
     const alerts = alertsFrom(g, foe, flashAt);
     return (
       <div className="lol-game">
-        <div className="lol-coach">
-          <section className="lol-now">
-            <GameLine ctx={ctx} me={g.allies.find((x) => x.me)} v={v} />
-            <Timers ctx={ctx} />
-            <h4>{t.lolNow}</h4>
-            {alerts.length === 0 && <p className="w-sub">{t.lolNowEmpty}</p>}
-            {alerts.map((a) => (
-              <AlertRow key={a.id} ctx={ctx} a={a} name={name} hot={a.popup} />
-            ))}
-          </section>
-          <RivalCard
-            ctx={ctx}
-            v={v}
-            g={g}
-            foe={foe}
-            name={name}
-            onPick={setRival}
-            flashed={foe ? flashAt[foe.key] !== undefined && flashAt[foe.key]! + 300 > g.time : false}
-            onFlash={() => foe && setFlashAt((f) => ({ ...f, [foe.key]: f[foe.key] !== undefined && f[foe.key]! + 300 > g.time ? -1000 : g.time }))}
-          />
-        </div>
-        {main}
+        <header className="lol-head">
+          <GameLine ctx={ctx} me={g.allies.find((x) => x.me)} v={v} />
+          <Timers ctx={ctx} />
+          {tabs}
+        </header>
+        {shown === "now" ? (
+          <div className="lol-coach lol-pane" key="now">
+            <section className="lol-now">
+              {alerts.length === 0 && <p className="w-sub">{t.lolNowEmpty}</p>}
+              {/* the three most urgent fit without scrolling; the list is already ordered */}
+              {alerts.slice(0, 3).map((a) => (
+                <AlertRow key={a.id} ctx={ctx} a={a} name={name} hot={a.popup} />
+              ))}
+            </section>
+            <RivalCard
+              ctx={ctx}
+              v={v}
+              g={g}
+              foe={foe}
+              name={name}
+              onPick={setRival}
+              flashed={foe ? flashAt[foe.key] !== undefined && flashAt[foe.key]! + 300 > g.time : false}
+              onFlash={() => foe && setFlashAt((f) => ({ ...f, [foe.key]: f[foe.key] !== undefined && f[foe.key]! + 300 > g.time ? -1000 : g.time }))}
+            />
+          </div>
+        ) : (
+          pane
+        )}
       </div>
     );
   }
@@ -421,7 +454,10 @@ export function LolFull({ ctx }: { ctx: Ctx }) {
           </>
         )}
       </section>
-      {main}
+      <section className="lol-main">
+        {tabs}
+        {pane}
+      </section>
     </div>
   );
 }
@@ -473,7 +509,7 @@ function RivalCard(props: { ctx: Ctx; v: string | undefined; g: LolGame; foe: Lo
       {foe && (
         <>
           <span className="lol-line">
-            <Champ v={v} k={foe.key} size={52} />
+            <Champ v={v} k={foe.key} size={44} />
             <span className="lol-text">
               <b>{t.lolRivalTitle(name(foe.key))}</b>
               <small className="w-sub">{foe.riotId}</small>

@@ -205,7 +205,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
           {shownLayout.pages.map((p, i) => (
             <section
               key={p.id}
-              className="page"
+              className={`page ${i === page ? "on" : ""}`}
               aria-label={p.name}
               inert={i !== page}
               style={{ gridTemplateColumns: `repeat(${shownLayout.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${shownLayout.rows}, minmax(0, 1fr))` }}

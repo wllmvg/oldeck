@@ -3308,3 +3308,192 @@ button:disabled {
 @media (prefers-reduced-motion: reduce) {
   .lol-popup { animation: none; }
 }
+
+/* ---------- colour per widget: the key categories, carried into the cards ---------- */
+.widget {
+  --rgb: 120, 120, 120;
+  --hue: #a3a3a3;
+  background:
+    radial-gradient(130% 110% at 0% 0%, rgba(var(--rgb), 0.42), rgba(var(--rgb), 0.1) 55%, transparent 85%),
+    var(--key);
+  box-shadow: inset 0 0 0 1px rgba(var(--rgb), 0.24), 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.widget[data-cat="system"] { --rgb: 11, 139, 161; --hue: #3fd0e8; }
+.widget[data-cat="media"] { --rgb: 184, 110, 12; --hue: #f5a742; }
+.widget[data-cat="ai"] { --rgb: 194, 96, 63; --hue: #f39270; }
+.widget[data-cat="home"] { --rgb: 47, 138, 92; --hue: #62d89d; }
+.widget[data-cat="game"] { --rgb: 108, 92, 231; --hue: #ab9fff; }
+.widget.whole {
+  background:
+    radial-gradient(90% 120% at 0% 0%, rgba(var(--rgb), 0.3), transparent 60%),
+    radial-gradient(70% 90% at 100% 100%, rgba(var(--rgb), 0.1), transparent 70%),
+    var(--key);
+}
+.widget .w-title i {
+  color: var(--hue);
+}
+
+/* ---------- arriving on a page: its tiles settle in, one after another ---------- */
+.page.on > * {
+  animation: settle 460ms var(--ease) both;
+}
+.page.on > :nth-child(2) { animation-delay: 30ms; }
+.page.on > :nth-child(3) { animation-delay: 60ms; }
+.page.on > :nth-child(4) { animation-delay: 90ms; }
+.page.on > :nth-child(5) { animation-delay: 120ms; }
+.page.on > :nth-child(6) { animation-delay: 150ms; }
+.page.on > :nth-child(7) { animation-delay: 180ms; }
+.page.on > :nth-child(n + 8) { animation-delay: 210ms; }
+@keyframes settle {
+  from {
+    opacity: 0.3;
+    transform: translateY(10px) scale(0.97);
+    filter: blur(3px);
+  }
+}
+
+/* ---------- LoL: tabs so nothing needs scrolling ---------- */
+.widget.whole:has(.lol-game, .lol-full) {
+  overflow: hidden;
+}
+.lol-game {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 10px;
+}
+.lol-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+.lol-head .lol-tabs {
+  margin-left: auto;
+}
+.lol-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.45);
+  flex: none;
+  align-self: flex-start;
+}
+.lol-tabs button {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 9px;
+  color: var(--text-2);
+  font-weight: 600;
+  transition: background 200ms var(--ease), color 200ms var(--ease);
+}
+.lol-tabs button.on {
+  background: var(--hue);
+  color: #0b0820;
+}
+.lol-pane {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: pane-in 260ms var(--ease);
+}
+@keyframes pane-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.lol-coach.lol-pane {
+  display: grid;
+  min-height: 0;
+}
+.lol-main {
+  min-height: 0;
+}
+.lol-main > .lol-pane {
+  flex: 1;
+}
+.lol-build {
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px 18px;
+  align-content: start;
+  overflow: hidden;
+}
+.lol-build > p:first-child,
+.lol-build > .lol-source {
+  grid-column: 1 / -1;
+}
+.lol-pane .lol-mine {
+  margin: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  column-gap: 20px;
+  align-content: start;
+  background: rgba(0, 0, 0, 0.3);
+}
+.lol-pane .lol-mine > .lol-tips {
+  grid-column: 2;
+  grid-row: 1 / span 5;
+}
+.lol-alert {
+  animation: alert-in 320ms var(--ease) both;
+}
+@keyframes alert-in {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}
+.lol-alert.urgent > i {
+  animation: beat 1.2s var(--ease) infinite;
+}
+@keyframes beat {
+  50% {
+    transform: scale(1.18);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page.on > *,
+  .lol-pane,
+  .lol-alert,
+  .lol-alert.urgent > i {
+    animation: none;
+  }
+}
+.widget .lol-roles button.on,
+.widget .lol-pick.on {
+  background: var(--hue);
+  color: #0b0820;
+  outline-color: var(--hue);
+}
+.lol-rival {
+  gap: 6px;
+}
+.lol-rival .lol-flash {
+  min-height: 40px;
+}
+.lol-rival .lol-team .lol-champ {
+  width: 30px;
+  height: 30px;
+}
+/* in the tab there is height to spare: three columns of two, nothing to scroll */
+.lol-pane .lol-mine-stats {
+  grid-template-rows: repeat(4, auto);
+  gap: 2px 22px;
+  overflow: visible;
+}
+.lol-pane .lol-mine-stats dd {
+  font-size: 18px;
+  margin-bottom: 6px;
+}
+.lol-pane .lol-build {
+  font-size: 13px;
+  line-height: 1.4;
+}
+.lol-pane .lol-advice {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.lol-pane .lol-advice .lol-tips {
+  font-size: 13px;
+}

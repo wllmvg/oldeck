@@ -5,20 +5,30 @@ import { Full, Glance, type Ctx } from "./widgets";
 
 type KeyState = "idle" | "run" | "ok" | "err";
 
+/** each widget wears the colour of the key category it belongs with */
+const WIDGET_CAT: Record<string, string> = {
+  clock: "home", weather: "home",
+  system: "system", speedtest: "system", storage: "system", network: "system",
+  nowplaying: "media", mixer: "media", spotify: "media", onair: "media",
+  claude: "ai",
+  lol: "game", steam: "game", discord: "game",
+};
+const catOf = (item: Item) => item.category ?? WIDGET_CAT[item.widget ?? ""] ?? "app";
+
 export function Tile(props: { item: Item; ctx: Ctx; onPress: (item: Item) => Promise<PressResult>; onOpen: (item: Item) => void; full?: boolean }) {
   const { item } = props;
   const style: CSSProperties = { gridColumn: `${item.col} / span ${item.w ?? 1}`, gridRow: `${item.row} / span ${item.h ?? 1}` };
   // a widget that fills the whole page has room for its full view, so show it in place
   if (item.kind === "widget" && props.full)
     return (
-      <div className="widget whole" style={style}>
+      <div className="widget whole" data-cat={catOf(item)} style={style}>
         <Full item={item} ctx={props.ctx} />
       </div>
     );
   if (item.kind === "widget")
     return (
       // the whole card opens the plugin; its own controls sit above that button
-      <div className="widget" style={style}>
+      <div className="widget" data-cat={catOf(item)} style={style}>
         <button className="widget-open" aria-label={item.label} onClick={() => props.onOpen(item)} />
         <Glance item={item} ctx={props.ctx} />
       </div>
