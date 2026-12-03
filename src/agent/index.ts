@@ -54,9 +54,21 @@ const helper = new WinHelper();
 const spotify = createSpotify(settings.port);
 await spotify.loaded;
 const opgg = createOpgg(spanish);
+let items: Promise<Map<number, number>> | null = null;
 const lol = createLol(async () => {
   const byId = new Map((await opgg.champions()).map((c) => [c.id, c.key]));
   return (id) => byId.get(id) ?? "";
+}, async () => {
+  // shortcut: consumables count by their price too; good enough to compare two players
+  items ??= opgg.ddragon().then(async (v) => {
+    const r = await fetch(`https://ddragon.leagueoflegends.com/cdn/${v}/data/en_US/item.json`, { signal: AbortSignal.timeout(10_000) });
+    if (!r.ok) throw new Error(`Data Dragon ${r.status}`);
+    const d: any = await r.json();
+    return new Map(Object.entries(d.data ?? {}).map(([id, it]: [string, any]) => [Number(id), Number(it.gold?.total) || 0]));
+  });
+  items.catch(() => (items = null)); // asked again next time
+  const gold = await items;
+  return (id) => gold.get(id) ?? 0;
 });
 const steam = createSteam();
 await steam.loaded;

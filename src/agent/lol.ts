@@ -30,6 +30,8 @@ export interface LolSelect {
 export interface LolPlayer {
   key: string;
   name: string;
+  /** "Name#TAG", to look the player up on OP.GG */
+  riotId: string;
   position: Position | null;
   level: number;
   kills: number;
@@ -38,6 +40,10 @@ export interface LolPlayer {
   cs: number;
   items: number[];
   dead: boolean;
+  /** seconds until back in the game; 0 while alive */
+  respawn: number;
+  /** what the items they hold cost, a rough measure of strength */
+  itemGold: number;
   me: boolean;
 }
 export interface LolGame {
@@ -51,7 +57,8 @@ export interface LolGame {
   baron: number | null;
 }
 export interface LolState {
-  phase: "select" | "game";
+  /** "loading" is the loading screen: teams are known, the match is not running yet */
+  phase: "select" | "loading" | "game";
   select: LolSelect | null;
   game: LolGame | null;
 }
@@ -59,7 +66,7 @@ export interface LolState {
 const tls = { rejectUnauthorized: false }; // both local APIs use Riot's self-signed certificate
 
 /** The live game's data → what the panel shows. */
-export function gameFrom(d: any): LolGame {
+export function gameFrom(d: any, goldOf: (id: number) => number = () => 0): LolGame {
   const meName = String(d.activePlayer?.riotId ?? d.activePlayer?.summonerName ?? "");
   const players: any[] = d.allPlayers ?? [];
   const mine = players.find((p) => (p.riotId ?? p.summonerName) === meName);
@@ -68,6 +75,7 @@ export function gameFrom(d: any): LolGame {
   const player = (p: any): LolPlayer => ({
     key: String(p.rawChampionName ?? "").replace(/^game_character_displayname_/, "") || String(p.championName ?? ""),
     name: String(p.riotId ?? p.summonerName ?? "").replace(/#.*$/, ""),
+    riotId: String(p.riotId ?? ""),
     position: ROLE[String(p.position ?? "").toLowerCase()] ?? null,
     level: Number(p.level) || 0,
     kills: Number(p.scores?.kills) || 0,
@@ -76,6 +84,8 @@ export function gameFrom(d: any): LolGame {
     cs: Number(p.scores?.creepScore) || 0,
     items: (p.items ?? []).sort((a: any, b: any) => a.slot - b.slot).map((i: any) => Number(i.itemID)),
     dead: !!p.isDead,
+    respawn: p.isDead ? Math.ceil(Number(p.respawnTimer) || 0) : 0,
+    itemGold: (p.items ?? []).reduce((sum: number, i: any) => sum + goldOf(Number(i.itemID)) * (Number(i.count) || 1), 0),
     me: p === mine,
   });
   const events: any[] = d.events?.Events ?? [];
@@ -111,10 +121,25 @@ export function selectFrom(s: any, keyOf: (id: number) => string): LolSelect {
   };
 }
 
+/** The client's game session during the loading screen → the same shape as champion select. */
+export function loadingFrom(g: any, myPuuid: string, keyOf: (id: number) => string): LolSelect {
+  const one: any[] = g.gameData?.teamOne ?? [];
+  const two: any[] = g.gameData?.teamTwo ?? [];
+  const mineFirst = one.some((p) => p.puuid === myPuuid);
+  const pick = (p: any): LolPick => ({
+    key: keyOf(Number(p.championId) || 0),
+    position: ROLE[String(p.selectedPosition ?? "").toLowerCase()] ?? null,
+    me: !!myPuuid && p.puuid === myPuuid,
+  });
+  const allies = (mineFirst ? one : two).map(pick);
+  const me = allies.find((p) => p.me);
+  return { champion: me?.key ?? "", position: me?.position ?? null, timeLeft: 0, allies, enemies: (mineFirst ? two : one).map(pick) };
+}
+
 export type Lol = ReturnType<typeof createLol>;
 
 /** League on this PC: champion select from the client's local API, the match from the game's Live Client Data API. */
-export function createLol(keyOf: () => Promise<(id: number) => string>) {
+export function createLol(keyOf: () => Promise<(id: number) => string>, goldOf: () => Promise<(id: number) => number> = async () => () => 0) {
   async function client(): Promise<{ port: string; auth: string } | null> {
     const lock = await readFile(join(INSTALL, "lockfile"), "utf8").catch(() => "");
     const [, , port, password] = lock.split(":");
@@ -136,7 +161,17 @@ export function createLol(keyOf: () => Promise<(id: number) => string>) {
   async function game(): Promise<LolGame | null> {
     const r = await fetch(GAME, { tls, signal: AbortSignal.timeout(1500) } as RequestInit).catch(() => null);
     if (!r?.ok) return null; // no match running, or still loading
-    return gameFrom(await r.json());
+    return gameFrom(await r.json(), await goldOf().catch(() => () => 0));
+  }
+
+  async function loading(): Promise<LolSelect | null> {
+    const r = await get("/lol-gameflow/v1/session");
+    const g: any = r?.ok ? await r.json() : null;
+    // the session keeps the last match's teams after it ends, so only trust it while a match is starting
+    if (!g || !["GameStart", "InProgress", "Reconnect"].includes(g.phase)) return null;
+    const me = await get("/lol-summoner/v1/current-summoner");
+    const puuid = me?.ok ? String((await me.json()).puuid ?? "") : "";
+    return loadingFrom(g, puuid, await keyOf().catch(() => () => ""));
   }
 
   return {
@@ -153,7 +188,9 @@ export function createLol(keyOf: () => Promise<(id: number) => string>) {
       const g = await game();
       if (g) return { phase: "game", select: null, game: g };
       const s = await select();
-      return s ? { phase: "select", select: s, game: null } : null;
+      if (s) return { phase: "select", select: s, game: null };
+      const l = await loading();
+      return l ? { phase: "loading", select: l, game: null } : null;
     },
   };
 }

@@ -20,8 +20,9 @@ import { library, templates } from "../web/src/templates";
 import { COOKIE, MAX_TRIES, Pairing, readCookie } from "../src/agent/pairing";
 import { storageFrom, systemFrom, type Live } from "../src/agent/live";
 import { statsFrom, wifiFrom } from "../src/agent/net";
-import { adviceFrom, myChampionFrom, opggRegion, parseOpgg } from "../src/agent/opgg";
-import { gameFrom, selectFrom } from "../src/agent/lol";
+import { adviceFrom, myChampionFrom, opggRegion, overallFrom, parseOpgg, rivalTagsFrom } from "../src/agent/opgg";
+import { alertsFrom } from "../web/src/lolAlerts";
+import { gameFrom, loadingFrom, selectFrom } from "../src/agent/lol";
 import { cpuTempFrom } from "../src/agent/sensors";
 import { parseVolume, startServer } from "../src/agent/server";
 
@@ -518,6 +519,14 @@ describe("league of legends", () => {
     expect(s).toMatchObject({ champion: "Ahri", position: "support", timeLeft: 25 });
     expect(s.enemies[0]!.key).toBe("Zed");
   });
+  test("the loading screen reads both teams and finds you on either side", () => {
+    const keys: Record<number, string> = { 103: "Ahri", 238: "Zed", 1: "Annie" };
+    const g = { gameData: { teamOne: [{ puuid: "x", championId: 238, selectedPosition: "MIDDLE" }], teamTwo: [{ puuid: "me", championId: 103, selectedPosition: "MIDDLE" }, { puuid: "y", championId: 1, selectedPosition: "UTILITY" }] } };
+    const l = loadingFrom(g, "me", (id) => keys[id] ?? "");
+    expect(l).toMatchObject({ champion: "Ahri", position: "mid", timeLeft: 0 });
+    expect(l.allies.map((p) => p.key)).toEqual(["Ahri", "Annie"]);
+    expect(l.enemies[0]).toMatchObject({ key: "Zed", position: "mid", me: false });
+  });
 });
 
 describe("my league stats", () => {
@@ -561,5 +570,33 @@ describe("PC studio templates and library", () => {
   test("a full page has no free spot", () => {
     const l = defaultLayout(true);
     expect(firstFree(l, 0, 3, 3)).toBeNull();
+  });
+});
+
+describe("league coach", () => {
+  const player = (o: object) => ({ key: "X", name: "x", riotId: "x#1", position: null, level: 6, kills: 0, deaths: 0, assists: 0, cs: 0, items: [], dead: false, respawn: 0, itemGold: 0, me: false, ...o });
+  test("dragon, a dead rival and an item lead become alerts; only timing ones pop up", () => {
+    const me = player({ key: "Veigar", me: true, position: "mid", level: 7, itemGold: 3000 });
+    const rival = player({ key: "Yasuo", position: "mid", dead: true, respawn: 20, deaths: 2, itemGold: 2000 });
+    const jungler = player({ key: "Vi", position: "jungle" });
+    const a = alertsFrom({ time: 600, gold: 0, allies: [me], enemies: [rival, jungler], dragon: 25, baron: null }, rival);
+    expect(a.map((x) => x.code)).toEqual(["dragon", "rivalDead", "ahead"]);
+    expect(a[0]).toMatchObject({ id: "dragon-625-30", popup: true });
+    expect(a[1]).toMatchObject({ id: "dead-Yasuo-2", seconds: 20, popup: true });
+    expect(a[2]).toMatchObject({ gold: 1000, levels: 1, popup: false });
+    // the same dragon a minute out is a different pop-up than at 30 s
+    expect(alertsFrom({ time: 565, gold: 0, allies: [me], enemies: [], dragon: 60, baron: null }, undefined)[0]!.id).toBe("dragon-625-60");
+  });
+  test("a Flash you marked counts down for five minutes", () => {
+    const foe = player({ key: "Yasuo" });
+    const a = alertsFrom({ time: 400, gold: 0, allies: [], enemies: [foe], dragon: null, baron: null }, foe, { Yasuo: 200 });
+    expect(a).toEqual([{ id: "flash-Yasuo-200", code: "flash", champ: "Yasuo", seconds: 100, popup: false }]);
+  });
+  test("a rival who dies a lot and skips control wards is tagged that way", () => {
+    const champ = myChampionFrom({ play: 2, win: 1, game_length_second: 3600, kill: 10, death: 16, assist: 8, vision_wards_bought_in_game: 1 });
+    const other = myChampionFrom({ play: 20, win: 8, game_length_second: 36_000, kill: 100, death: 140, assist: 100, vision_wards_bought_in_game: 10 });
+    const overall = overallFrom([champ, other])!;
+    expect(overall.games).toBe(22);
+    expect(rivalTagsFrom(champ, overall, "mid").map((x) => x.code)).toEqual(["new", "wards", "deaths", "losing"]);
   });
 });

@@ -1,13 +1,20 @@
 import { useState, type CSSProperties } from "react";
 import type { PressResult } from "./agent";
 import type { Item } from "./types";
-import { Glance, type Ctx } from "./widgets";
+import { Full, Glance, type Ctx } from "./widgets";
 
 type KeyState = "idle" | "run" | "ok" | "err";
 
-export function Tile(props: { item: Item; ctx: Ctx; onPress: (item: Item) => Promise<PressResult>; onOpen: (item: Item) => void }) {
+export function Tile(props: { item: Item; ctx: Ctx; onPress: (item: Item) => Promise<PressResult>; onOpen: (item: Item) => void; full?: boolean }) {
   const { item } = props;
   const style: CSSProperties = { gridColumn: `${item.col} / span ${item.w ?? 1}`, gridRow: `${item.row} / span ${item.h ?? 1}` };
+  // a widget that fills the whole page has room for its full view, so show it in place
+  if (item.kind === "widget" && props.full)
+    return (
+      <div className="widget whole" style={style}>
+        <Full item={item} ctx={props.ctx} />
+      </div>
+    );
   if (item.kind === "widget")
     return (
       // the whole card opens the plugin; its own controls sit above that button

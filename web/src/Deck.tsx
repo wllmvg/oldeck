@@ -5,6 +5,7 @@ import { EditGrid } from "./edit/EditGrid";
 import { Inspector } from "./edit/Inspector";
 import { useEditor } from "./edit/useEditor";
 import { Sheet, type SheetContent } from "./PluginView";
+import { LolPopup } from "./lol";
 import { fullscreenOnTouch, RotateGate } from "./Orientation";
 import { Settings } from "./Settings";
 import { AskView } from "./claude";
@@ -212,7 +213,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
               {ed.draft ? (
                 <EditGrid layout={ed.draft} page={i} selected={ed.selected} t={t} onSelect={ed.select} onPlace={ed.place} onAdd={(c, r) => ed.add(i, c, r)} />
               ) : (
-                p.items.map((item) => <Tile key={item.id} item={item} ctx={ctx} onPress={onPress} onOpen={setPlugin} />)
+                p.items.map((item) => <Tile key={item.id} item={item} ctx={ctx} onPress={onPress} onOpen={setPlugin} full={item.w === shownLayout.cols && item.h === shownLayout.rows} />)
               )}
             </section>
           ))}
@@ -248,6 +249,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
           {toast.msg}
         </p>
       </nav>
+      <LolPopup ctx={ctx} />
       <Sheet
         content={sheet}
         back={t.back}

@@ -524,6 +524,12 @@ input:focus-visible {
   transform: scale(0.97);
   background: var(--key-press);
 }
+.widget.whole {
+  justify-content: flex-start;
+  align-items: stretch;
+  overflow-y: auto;
+  padding: 14px 16px;
+}
 .widget-open {
   position: absolute;
   inset: 0;
@@ -3191,4 +3197,114 @@ button:disabled {
   .lz-head {
     flex-wrap: wrap;
   }
+}
+
+/* ---------- LoL in a match: coach ---------- */
+.lol-game {
+  display: grid;
+  gap: 16px;
+}
+.lol-coach {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 12px;
+  min-height: 100%;
+}
+.lol-now,
+.lol-rival {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.lol-now h4 {
+  margin: 4px 0 0;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.lol-alert {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--key-press);
+}
+.lol-alert > i {
+  font-size: 20px;
+  flex: none;
+}
+.lol-alert > span {
+  display: grid;
+  gap: 2px;
+}
+.lol-alert.urgent {
+  background: var(--accent-bg);
+  outline: 1px solid var(--accent);
+}
+.lol-alert.hot > i { color: var(--accent); }
+.lol-alert.ok > i { color: var(--ok); }
+.lol-alert.err > i { color: var(--err); }
+.lol-alert.warn > i { color: #fbbf24; }
+.lol-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lol-tag {
+  font-size: 12px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--key-press);
+}
+.lol-tag.ok { color: var(--ok); background: rgba(52, 211, 153, 0.12); }
+.lol-tag.err { color: var(--err); background: rgba(248, 113, 113, 0.12); }
+.lol-flash {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--key-press);
+}
+.lol-flash.on {
+  color: #fbbf24;
+  outline: 1px solid #fbbf24;
+}
+.lol-rival .lol-team {
+  margin-top: auto;
+}
+.lol-popup {
+  position: fixed;
+  z-index: 50;
+  top: 16px;
+  left: 50%;
+  translate: -50% 0;
+  width: min(640px, calc(100vw - 32px));
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+  border-radius: 20px;
+  background: #0b2a30;
+  outline: 2px solid var(--accent);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
+  text-align: left;
+  animation: lol-pop 360ms var(--ease);
+}
+.lol-popup.ok { background: #0c2a1f; outline-color: var(--ok); }
+.lol-popup > i { font-size: 44px; color: var(--accent); }
+.lol-popup.ok > i { color: var(--ok); }
+.lol-popup span { display: grid; gap: 4px; }
+.lol-popup b { font-size: 22px; }
+.lol-popup small { color: var(--text-2); font-size: 15px; }
+@keyframes lol-pop {
+  from { opacity: 0; translate: -50% -24px; scale: 0.96; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lol-popup { animation: none; }
 }

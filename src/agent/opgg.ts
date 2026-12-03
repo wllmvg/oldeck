@@ -147,6 +147,43 @@ export function adviceFrom(me: MyChampion | null, position: Position, average: n
   return out;
 }
 
+export type RivalTag = { code: "wards" | "deaths" | "fights" | "new" | "main" | "losing" | "winning"; value: number };
+
+/** Their most played champions, games-weighted, as one player. */
+export function overallFrom(list: MyChampion[]): MyChampion | null {
+  const games = list.reduce((n, c) => n + c.games, 0);
+  if (!games) return null;
+  const avg = (f: (c: MyChampion) => number) => Math.round((list.reduce((n, c) => n + f(c) * c.games, 0) / games) * 10) / 10;
+  const [kills, deaths, assists] = [avg((c) => c.kills), avg((c) => c.deaths), avg((c) => c.assists)];
+  return {
+    games,
+    winRate: Math.round((list.reduce((n, c) => n + c.winRate * c.games, 0) / games) * 1000) / 1000,
+    kills,
+    deaths,
+    assists,
+    kda: Math.round(((kills + assists) / Math.max(deaths, 1)) * 100) / 100,
+    csPerMin: avg((c) => c.csPerMin),
+    damagePerMin: Math.round(avg((c) => c.damagePerMin)),
+    controlWards: avg((c) => c.controlWards),
+  };
+}
+
+/** What stands out in a rival's season, the way a stats site would put it. */
+export function rivalTagsFrom(champion: MyChampion | null, overall: MyChampion | null, position: Position | null): RivalTag[] {
+  const out: RivalTag[] = [];
+  const games = champion?.games ?? 0;
+  if (games < 3) out.push({ code: "new", value: games });
+  else if (games >= 30) out.push({ code: "main", value: games });
+  if (!overall || overall.games < 10) return out;
+  // supports and junglers are expected to buy more control wards
+  if (overall.controlWards < (position === "support" || position === "jungle" ? 2 : 1)) out.push({ code: "wards", value: overall.controlWards });
+  if (overall.deaths >= 6.5) out.push({ code: "deaths", value: overall.deaths });
+  if (overall.kills >= 7) out.push({ code: "fights", value: overall.kills });
+  if (overall.games >= 20 && overall.winRate < 0.47) out.push({ code: "losing", value: overall.winRate });
+  if (overall.games >= 20 && overall.winRate >= 0.55) out.push({ code: "winning", value: overall.winRate });
+  return out;
+}
+
 /** the client's platform → OP.GG's region name */
 const REGIONS: Record<string, string> = {
   NA1: "NA", EUW1: "EUW", EUN1: "EUNE", KR: "KR", BR1: "BR", LA1: "LAN", LA2: "LAS", OC1: "OCE", TR1: "TR", RU: "RU", JP1: "JP",

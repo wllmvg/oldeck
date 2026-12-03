@@ -15,7 +15,7 @@ import { isDiscordId, isDiscordSecret, type Discord } from "./discord";
 import { discordPage } from "./discord-page";
 import { isSteamKey, type Steam } from "./steam";
 import { steamPage } from "./steam-page";
-import { adviceFrom, isChampionKey, isPosition, opggRegion, type Opgg } from "./opgg";
+import { adviceFrom, isChampionKey, isPosition, opggRegion, overallFrom, rivalTagsFrom, type Opgg } from "./opgg";
 import type { Lol } from "./lol";
 
 export interface AgentOptions {
@@ -151,6 +151,26 @@ export function startServer(o: AgentOptions) {
             const [mine, build] = await Promise.all([o.opgg.profile(me.gameName, me.tagLine, region), o.opgg.build(champion, position, null).catch(() => null)]);
             const stats = (id !== undefined && mine.get(id)) || null;
             return json({ riotId: `${me.gameName}#${me.tagLine}`, stats, average: build?.winRate ?? null, advice: adviceFrom(stats, position, build?.winRate ?? null) });
+          } catch (e: any) {
+            return json({ error: e.message }, 502);
+          }
+        }
+        if (path === "/api/lol/rival") {
+          if (!o.opgg || !o.lol) return json({ error: "not-found" }, 404);
+          const q = new URL(req.url).searchParams;
+          const [gameName, tagLine] = (q.get("riotId") ?? "").split("#");
+          const champion = q.get("champion");
+          const position = q.get("position");
+          if (!gameName || !tagLine || gameName.length > 32 || tagLine.length > 8 || !isChampionKey(champion) || (position && !isPosition(position))) return json({ error: "bad-request" }, 400);
+          try {
+            const me = await o.lol.me();
+            const region = me && opggRegion(me.platform);
+            if (!region) return json({ error: "no-client" }, 409);
+            const id = (await o.opgg.champions()).find((c) => c.key === champion)?.id;
+            const all = await o.opgg.profile(gameName, tagLine, region);
+            const stats = (id !== undefined && all.get(id)) || null;
+            const overall = overallFrom([...all.values()]);
+            return json({ riotId: `${gameName}#${tagLine}`, stats, overall, tags: rivalTagsFrom(stats, overall, isPosition(position) ? position : null) });
           } catch (e: any) {
             return json({ error: e.message }, 502);
           }
