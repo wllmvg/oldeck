@@ -147,6 +147,17 @@ export function adviceFrom(me: MyChampion | null, position: Position, average: n
   return out;
 }
 
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "");
+
+/** OP.GG's lane lists → champion keys per role; a champion counts in a lane once a tenth of its games are there. */
+export function rolesFrom(d: any, champions: Champion[]): Record<Position, string[]> {
+  const byName = new Map(champions.flatMap((c) => [[norm(c.name), c.key], [norm(c.key), c.key]] as [string, string][]));
+  const out = {} as Record<Position, string[]>;
+  for (const p of POSITIONS)
+    out[p] = [...new Set<string>((d?.data?.positions?.[p] ?? []).filter((c: any) => Number(c.role_rate) >= 0.1).map((c: any) => byName.get(norm(String(c.champion)))).filter(Boolean))];
+  return out;
+}
+
 export type RivalTag = { code: "wards" | "deaths" | "fights" | "new" | "main" | "losing" | "winning"; value: number };
 
 /** Their most played champions, games-weighted, as one player. */
@@ -311,8 +322,17 @@ export function createOpgg(spanish: boolean) {
       return new Map<number, MyChampion>((d?.data?.summoner?.most_champions?.champion_stats ?? []).map((s: any) => [Number(s.id), myChampionFrom(s)]));
     });
 
+  const roles = () =>
+    cached("roles", async () => {
+      const d = parseOpgg(
+        await call("lol_list_lane_meta_champions", { position: "all", desired_output_fields: POSITIONS.map((p) => `data.positions.${p}[].{champion,role_rate}`) }),
+      );
+      return rolesFrom(d, await champions());
+    });
+
   return {
     champions,
+    roles,
     ddragon,
     profile,
     /** The build for a champion in a position; against a rival when one is given. Riot's tips come along. */

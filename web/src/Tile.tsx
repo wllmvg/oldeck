@@ -13,13 +13,15 @@ const WIDGET_CAT: Record<string, string> = {
   claude: "ai",
   lol: "game", steam: "game", discord: "game",
 };
+const INLINE = new Set(["lol"]);
 const catOf = (item: Item) => item.category ?? WIDGET_CAT[item.widget ?? ""] ?? "app";
 
 export function Tile(props: { item: Item; ctx: Ctx; onPress: (item: Item) => Promise<PressResult>; onOpen: (item: Item) => void; full?: boolean }) {
   const { item } = props;
   const style: CSSProperties = { gridColumn: `${item.col} / span ${item.w ?? 1}`, gridRow: `${item.row} / span ${item.h ?? 1}` };
-  // a widget that fills the whole page has room for its full view, so show it in place
-  if (item.kind === "widget" && props.full)
+  // a widget that fills the whole page shows its full view in place, when that view fits without scrolling;
+  // one with its own scroll areas (Claude's chat) stays a card, or it would swallow the swipe between pages
+  if (item.kind === "widget" && props.full && INLINE.has(item.widget ?? ""))
     return (
       <div className="widget whole" data-cat={catOf(item)} style={style}>
         <Full item={item} ctx={props.ctx} />

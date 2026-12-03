@@ -168,6 +168,11 @@ input:focus-visible {
   overflow: hidden;
   touch-action: pan-y;
 }
+/* scroll areas inside a page reset touch-action, so the browser kept sideways swipes for itself;
+   keep them vertical-only. Early in the file so later rules (edit drag handles) still win. */
+.viewport * {
+  touch-action: pan-y;
+}
 .track {
   height: 100%;
   display: flex;
@@ -3496,4 +3501,7 @@ button:disabled {
 }
 .lol-pane .lol-advice .lol-tips {
   font-size: 13px;
+}
+.lol-picker-top input {
+  min-width: 0;
 }

@@ -178,7 +178,8 @@ export function startServer(o: AgentOptions) {
         if (path === "/api/lol/champions" || path === "/api/lol/build") {
           if (!o.opgg) return json({ error: "not-found" }, 404);
           try {
-            if (path === "/api/lol/champions") return json({ version: await o.opgg.ddragon(), champions: await o.opgg.champions() });
+            if (path === "/api/lol/champions")
+              return json({ version: await o.opgg.ddragon(), champions: await o.opgg.champions(), roles: await o.opgg.roles().catch(() => null) });
             const q = new URL(req.url).searchParams;
             const champion = q.get("champion");
             const position = q.get("position");

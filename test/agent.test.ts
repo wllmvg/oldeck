@@ -20,7 +20,7 @@ import { library, templates } from "../web/src/templates";
 import { COOKIE, MAX_TRIES, Pairing, readCookie } from "../src/agent/pairing";
 import { storageFrom, systemFrom, type Live } from "../src/agent/live";
 import { statsFrom, wifiFrom } from "../src/agent/net";
-import { adviceFrom, myChampionFrom, opggRegion, overallFrom, parseOpgg, rivalTagsFrom } from "../src/agent/opgg";
+import { adviceFrom, myChampionFrom, opggRegion, overallFrom, parseOpgg, rivalTagsFrom, rolesFrom } from "../src/agent/opgg";
 import { alertsFrom } from "../web/src/lolAlerts";
 import { gameFrom, loadingFrom, selectFrom } from "../src/agent/lol";
 import { cpuTempFrom } from "../src/agent/sensors";
@@ -599,4 +599,13 @@ describe("league coach", () => {
     expect(overall.games).toBe(22);
     expect(rivalTagsFrom(champ, overall, "mid").map((x) => x.code)).toEqual(["new", "wards", "deaths", "losing"]);
   });
+});
+
+test("lane lists become champion keys per role, by name, skipping off-role picks", () => {
+  const champions = [{ id: 62, key: "MonkeyKing", name: "Wukong" }, { id: 64, key: "LeeSin", name: "Lee Sin" }, { id: 145, key: "Kaisa", name: "Kai'Sa" }];
+  const d = { data: { positions: { jungle: [{ champion: "Wukong", role_rate: 0.6 }, { champion: "Lee Sin", role_rate: 0.9 }, { champion: "Kai'Sa", role_rate: 0.02 }], adc: [{ champion: "Kai'Sa", role_rate: 0.95 }] } } };
+  const r = rolesFrom(d, champions);
+  expect(r.jungle).toEqual(["MonkeyKing", "LeeSin"]);
+  expect(r.adc).toEqual(["Kaisa"]);
+  expect(r.top).toEqual([]);
 });

@@ -8,9 +8,10 @@ const POSITION_ICONS: Record<LolPosition, string> = { top: "sword", jungle: "tre
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 // the list and the icon version change once a patch: one fetch per page load
-let catalog: Promise<{ version: string; champions: LolChampion[] }> | null = null;
+type Catalog = { version: string; champions: LolChampion[]; roles?: Record<LolPosition, string[]> | null };
+let catalog: Promise<Catalog> | null = null;
 function useCatalog() {
-  const [c, setC] = useState<{ version: string; champions: LolChampion[] } | null>(null);
+  const [c, setC] = useState<Catalog | null>(null);
   useEffect(() => {
     catalog ??= fetch("/api/lol/champions").then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
     catalog.then(setC, () => (catalog = null));
@@ -126,17 +127,34 @@ function Team({ v, picks, label, onPick, rival }: { v: string | undefined; picks
   );
 }
 
-function Picker({ ctx, cat, only, onPick, onClose }: { ctx: Ctx; cat: { version: string; champions: LolChampion[] }; only?: string[]; onPick: (k: string) => void; onClose: () => void }) {
+/** Like the client's own picker: a role filter, then a search that looks across every role. */
+function Picker({ ctx, cat, only, role, onPick, onClose }: { ctx: Ctx; cat: Catalog; only?: string[]; role?: LolPosition | null; onPick: (k: string) => void; onClose: () => void }) {
   const [q, setQ] = useState("");
+  const byRole = !only?.length && !!cat.roles;
+  const [lane, setLane] = useState<LolPosition | "all">(byRole && role ? role : "all");
   const list = useMemo(() => {
     const n = q.trim().toLowerCase();
-    const pool = only?.length ? cat.champions.filter((c) => only.includes(c.key)) : cat.champions;
-    return n ? pool.filter((c) => c.name.toLowerCase().includes(n)) : pool;
-  }, [q, cat, only]);
+    if (n) return (only?.length ? cat.champions.filter((c) => only.includes(c.key)) : cat.champions).filter((c) => c.name.toLowerCase().includes(n));
+    if (only?.length) return cat.champions.filter((c) => only.includes(c.key));
+    const keys = lane !== "all" && cat.roles ? cat.roles[lane] : null;
+    return keys ? cat.champions.filter((c) => keys.includes(c.key)) : cat.champions;
+  }, [q, cat, only, lane]);
   return (
     <div className="lol-picker">
       <span className="lol-picker-top">
-        <input autoFocus value={q} placeholder={ctx.t.lolSearch} aria-label={ctx.t.lolSearch} onChange={(e) => setQ(e.target.value)} />
+        {byRole && (
+          <span className="lol-roles" role="group" aria-label={ctx.t.lolRole}>
+            <button className={lane === "all" ? "on" : ""} aria-pressed={lane === "all"} aria-label={ctx.t.lolAllRoles} title={ctx.t.lolAllRoles} onClick={() => setLane("all")}>
+              <i className="ti ti-layout-grid" aria-hidden="true" />
+            </button>
+            {POSITIONS.map((x) => (
+              <button key={x} className={lane === x ? "on" : ""} aria-pressed={lane === x} aria-label={ctx.t.lolPositions[x]} title={ctx.t.lolPositions[x]} onClick={() => setLane(x)}>
+                <i className={`ti ti-${POSITION_ICONS[x]}`} aria-hidden="true" />
+              </button>
+            ))}
+          </span>
+        )}
+        <input value={q} placeholder={ctx.t.lolSearch} aria-label={ctx.t.lolSearch} onChange={(e) => setQ(e.target.value)} />
         <button className="ctl" aria-label={ctx.t.lolClose} onClick={onClose}>
           <i className="ti ti-x" aria-hidden="true" />
         </button>
@@ -349,6 +367,7 @@ export function LolFull({ ctx }: { ctx: Ctx }) {
         ctx={ctx}
         cat={cat}
         only={picking === "rival" ? matchEnemies : undefined}
+        role={p}
         onClose={() => setPicking(null)}
         onPick={(k) => (picking === "champion" ? setChampion(k) : setRival(k), setPicking(null))}
       />

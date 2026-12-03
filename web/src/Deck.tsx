@@ -25,7 +25,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
   const [pinned, setPinned] = useState(() => localStorage.getItem(PIN_KEY) === "1");
   const [toast, setToast] = useState({ msg: "", ok: false });
   const track = useRef<HTMLDivElement>(null);
-  const drag = useRef({ x: 0, dx: 0, t: 0, active: false, moved: false });
+  const drag = useRef({ x: 0, y: 0, dx: 0, t: 0, active: false, moved: false, axis: "" as "" | "x" | "y" });
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const loadLayout = useCallback(async () => {
@@ -90,13 +90,20 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
 
   const down = (e: PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    drag.current = { x: e.clientX, dx: 0, t: performance.now(), active: true, moved: false };
-    if (track.current) track.current.style.transition = "none";
+    drag.current = { x: e.clientX, y: e.clientY, dx: 0, t: performance.now(), active: true, moved: false, axis: "" };
   };
   const move = (e: PointerEvent) => {
     const d = drag.current;
     if (!d.active || !track.current) return;
     d.dx = e.clientX - d.x;
+    // the first clear direction decides: up/down belongs to whatever scrolls inside the page
+    if (!d.axis) {
+      const dy = e.clientY - d.y;
+      if (Math.max(Math.abs(d.dx), Math.abs(dy)) < 8) return;
+      d.axis = Math.abs(d.dx) > Math.abs(dy) ? "x" : "y";
+      if (d.axis === "y") return void (d.active = false);
+      track.current.style.transition = "none";
+    }
     if (Math.abs(d.dx) > 10) d.moved = true;
     const atEdge = (page === 0 && d.dx > 0) || (page === count - 1 && d.dx < 0);
     track.current.style.transform = `translateX(calc(${-page * 100}% + ${atEdge ? d.dx / 3 : d.dx}px))`;
@@ -105,6 +112,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
     const d = drag.current;
     if (!d.active) return;
     d.active = false;
+    if (d.axis !== "x") return;
     const width = e.currentTarget.offsetWidth;
     const flick = Math.abs(d.dx) > 30 && Math.abs(d.dx) / (performance.now() - d.t) > 0.5;
     show(d.dx < -width * 0.25 || (flick && d.dx < 0) ? page + 1 : d.dx > width * 0.25 || (flick && d.dx > 0) ? page - 1 : page);
@@ -191,7 +199,11 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
-        onPointerCancel={up}
+        onPointerCancel={() => {
+          // the browser took the gesture (a scroll): settle back on this page
+          if (drag.current.active && drag.current.axis === "x") show(page);
+          drag.current.active = false;
+        }}
         onPointerLeave={up}
         onClickCapture={(e) => {
           // the end of a swipe is not a tap on the key under the finger
