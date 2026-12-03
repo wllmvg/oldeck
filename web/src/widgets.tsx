@@ -10,6 +10,7 @@ import { SteamFull, SteamGlance } from "./steam";
 import { StorageFull, StorageGlance } from "./storage";
 import { NetworkFull, NetworkGlance } from "./network";
 import { LolFull, LolGlance } from "./lol";
+import { Mini } from "./mini";
 import type { Ask, DiscordState, Item, LiveState, MediaInfo } from "./types";
 
 /** What every widget gets: texts, the PC's live state and a way to ask the PC for something. */
@@ -41,8 +42,15 @@ export const Title = ({ item }: { item: Item }) => (
 );
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
+const GAUGES = new Set(["cpu", "ram", "gpu", "disk"]);
+
 /** The quick view shown on the grid. */
 export function Glance({ item, ctx }: { item: Item; ctx: Ctx }) {
+  // one cell has no room for a card: show the one number that matters; gauges look like this at any size
+  if (GAUGES.has(item.widget ?? "") || ((item.w ?? 1) === 1 && (item.h ?? 1) === 1)) {
+    const m = Mini({ item, ctx });
+    if (m) return <div className="mini">{m}</div>;
+  }
   if (item.widget === "clock") return <ClockGlance item={item} locale={ctx.locale} />;
   if (item.widget === "system") return <SystemGlance item={item} ctx={ctx} />;
   if (item.widget === "weather") return <WeatherGlance item={item} ctx={ctx} />;
@@ -100,14 +108,14 @@ function ClockGlance({ item, locale }: { item: Item; locale: string }) {
 /** The full plugin view, opened by tapping the widget. */
 export function Full({ item, ctx }: { item: Item; ctx: Ctx }) {
   if (item.widget === "clock") return <ClockFull locale={ctx.locale} />;
-  if (item.widget === "system") return <SystemFull ctx={ctx} />;
+  if (item.widget === "system" || item.widget === "cpu" || item.widget === "ram" || item.widget === "gpu") return <SystemFull ctx={ctx} />;
   if (item.widget === "weather") return <WeatherFull ctx={ctx} />;
   if (item.widget === "speedtest") return <SpeedFull ctx={ctx} />;
   if (item.widget === "onair") return <OnAirFull ctx={ctx} />;
   if (item.widget === "claude") return <ClaudeFull ctx={ctx} />;
   if (item.widget === "discord") return <DiscordFull ctx={ctx} />;
   if (item.widget === "steam") return <SteamFull ctx={ctx} />;
-  if (item.widget === "storage") return <StorageFull ctx={ctx} />;
+  if (item.widget === "storage" || item.widget === "disk") return <StorageFull ctx={ctx} />;
   if (item.widget === "network") return <NetworkFull ctx={ctx} />;
   if (item.widget === "lol") return <LolFull ctx={ctx} />;
   if (item.widget === "spotify") return <SpotifyFull ctx={ctx} />;

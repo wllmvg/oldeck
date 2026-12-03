@@ -550,7 +550,7 @@ describe("my league stats", () => {
 });
 
 describe("PC studio templates and library", () => {
-  const names = Object.fromEntries(["clock", "nowplaying", "mixer", "system", "weather", "speedtest", "onair", "claude", "spotify", "discord", "steam", "storage", "network", "lol"].map((w) => [w, w])) as any;
+  const names = Object.fromEntries(["clock", "nowplaying", "mixer", "system", "weather", "speedtest", "onair", "claude", "spotify", "discord", "steam", "storage", "network", "lol", "cpu", "ram", "gpu", "disk"].map((w) => [w, w])) as any;
   test("every template becomes a valid page with all its items", () => {
     for (const spanish of [true, false])
       for (const tpl of templates(spanish)) {

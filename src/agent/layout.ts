@@ -2,7 +2,7 @@ import { readJson, writeJson } from "./config";
 import { MEDIA_COMMANDS, parseCombo, type MediaCommand } from "./keys";
 
 export const CATEGORIES = ["app", "system", "media", "ai", "home", "game"] as const;
-export const WIDGETS = ["clock", "nowplaying", "mixer", "system", "weather", "speedtest", "onair", "claude", "spotify", "discord", "steam", "storage", "network", "lol"] as const;
+export const WIDGETS = ["clock", "nowplaying", "mixer", "system", "weather", "speedtest", "onair", "claude", "spotify", "discord", "steam", "storage", "network", "lol", "cpu", "ram", "gpu", "disk"] as const;
 export const MAX_TEXT = 2000;
 export const MAX_STEPS = 30;
 export const MAX_DELAY_MS = 10_000;

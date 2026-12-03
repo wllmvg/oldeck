@@ -11,6 +11,7 @@ import { Sheet } from "./PluginView";
 import { Settings } from "./Settings";
 import { library, templates, type Template, type TemplateItem } from "./templates";
 import type { Layout } from "./types";
+import { catOf } from "./Tile";
 
 const TABS = ["keys", "templates", "connections", "behavior"] as const;
 type Tab = (typeof TABS)[number];
@@ -159,7 +160,7 @@ export function Desktop({ t, locale, pcName, onUnpaired }: { t: Strings; locale:
                           <li key={it.widget ?? it.label}>
                             <button
                               draggable
-                              data-cat={it.kind === "key" ? it.category : undefined}
+                              data-cat={catOf(it)}
                               onDragStart={(e) => {
                                 dragged.current = it;
                                 e.dataTransfer.effectAllowed = "copy";
@@ -213,7 +214,7 @@ export function Desktop({ t, locale, pcName, onUnpaired }: { t: Strings; locale:
                         <span
                           key={i}
                           className={it.kind === "widget" ? "w" : ""}
-                          data-cat={it.kind === "key" ? it.category : undefined}
+                          data-cat={catOf(it)}
                           style={{ gridColumn: `${it.col} / span ${it.w ?? 1}`, gridRow: `${it.row} / span ${it.h ?? 1}` }}
                         >
                           <i className={`ti ti-${it.icon}`} />

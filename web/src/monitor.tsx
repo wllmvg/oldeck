@@ -27,7 +27,7 @@ function uptime(s: number) {
 const pcTemp = (s: System | null | undefined) => s?.cpuTemp ?? s?.gpu?.temp ?? null;
 
 /** WMO code → icon and text key. */
-function sky(code: number, day: boolean): { icon: string; key: keyof Strings["weatherCodes"] } {
+export function sky(code: number, day: boolean): { icon: string; key: keyof Strings["weatherCodes"] } {
   if (code === 0) return { icon: day ? "sun" : "moon", key: "clear" };
   if (code <= 2) return { icon: day ? "cloud-sun" : "cloud-moon", key: "partly" };
   if (code === 3) return { icon: "cloud", key: "cloudy" };

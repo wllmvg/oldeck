@@ -9,7 +9,7 @@ import { LolPopup } from "./lol";
 import { fullscreenOnTouch, RotateGate } from "./Orientation";
 import { Settings } from "./Settings";
 import { AskView } from "./claude";
-import { Tile } from "./Tile";
+import { catOf, Tile } from "./Tile";
 import { Full, type Ctx } from "./widgets";
 import type { Item, Layout } from "./types";
 
@@ -144,7 +144,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
   const sheet: SheetContent | null = ask
     ? { title: ask.questions ? t.askQuestion : t.askTitle, icon: "sparkles", body: <AskView key={ask.id} ask={ask} t={t} send={ctx.send} /> }
     : plugin
-    ? { title: plugin.label, icon: plugin.icon, body: <Full item={plugin} ctx={ctx} /> }
+    ? { title: plugin.label, icon: plugin.icon, cat: catOf(plugin), body: <Full item={plugin} ctx={ctx} /> }
     : ed.item
       ? {
           title: `${t.editItem}: ${ed.item.label}`,

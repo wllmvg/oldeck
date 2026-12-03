@@ -8,13 +8,13 @@ type KeyState = "idle" | "run" | "ok" | "err";
 /** each widget wears the colour of the key category it belongs with */
 const WIDGET_CAT: Record<string, string> = {
   clock: "home", weather: "home",
-  system: "system", speedtest: "system", storage: "system", network: "system",
+  system: "system", speedtest: "system", storage: "system", network: "system", cpu: "system", ram: "system", gpu: "system", disk: "system",
   nowplaying: "media", mixer: "media", spotify: "media", onair: "media",
   claude: "ai",
   lol: "game", steam: "game", discord: "game",
 };
 const INLINE = new Set(["lol"]);
-const catOf = (item: Item) => item.category ?? WIDGET_CAT[item.widget ?? ""] ?? "app";
+export const catOf = (item: Pick<Item, "category" | "widget">) => item.category ?? WIDGET_CAT[item.widget ?? ""] ?? "app";
 
 export function Tile(props: { item: Item; ctx: Ctx; onPress: (item: Item) => Promise<PressResult>; onOpen: (item: Item) => void; full?: boolean }) {
   const { item } = props;

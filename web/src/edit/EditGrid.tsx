@@ -2,6 +2,7 @@ import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { Strings } from "../i18n";
 import type { Item, Layout } from "../types";
 import { box, fits, type Box } from "./ops";
+import { catOf } from "../Tile";
 
 type Drag = { id: string; mode: "move" | "size"; x: number; y: number; dc: number; dr: number; active: boolean };
 
@@ -102,6 +103,7 @@ export function EditGrid(props: {
           <button
             className="eitem-body"
             data-cat={it.kind === "key" ? (it.category ?? "app") : undefined}
+            data-wcat={it.kind === "widget" ? catOf(it) : undefined}
             aria-pressed={props.selected === it.id}
             aria-label={`${t.editItem}: ${it.label}`}
             onPointerDown={(e) => down(e, it, "move")}

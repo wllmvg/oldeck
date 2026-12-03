@@ -3,6 +3,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 export interface SheetContent {
   title: string;
   icon?: string;
+  /** the key category it belongs to, for its colour */
+  cat?: string;
   body: ReactNode;
 }
 
@@ -22,6 +24,7 @@ export function Sheet({ content, back, onClose }: { content: SheetContent | null
   return (
     <div
       className={`plugin ${open ? "open" : ""}`}
+      data-cat={shown?.cat}
       role="dialog"
       aria-modal="true"
       aria-label={shown?.title}
@@ -45,7 +48,10 @@ export function Sheet({ content, back, onClose }: { content: SheetContent | null
           </h1>
         )}
       </header>
-      <div className="plugin-body">{shown?.body}</div>
+      {/* keyed so each opening plays its entrance again */}
+      <div className="plugin-body" key={open ? shown?.title : ""}>
+        {shown?.body}
+      </div>
     </div>
   );
 }
