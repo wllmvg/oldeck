@@ -493,24 +493,27 @@ $asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() |
   Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } |
   Select-Object -First 1
 
-function Wait-Op($op, [Type]$type) {
+function Wait-Op($op, [Type]$type, [int]$ms = 3000) {
   $task = $asTask.MakeGenericMethod($type).Invoke($null, @($op))
-  if (-not $task.Wait(3000)) { throw 'Windows media did not answer in time.' }
+  if (-not $task.Wait($ms)) { throw 'Windows media did not answer in time.' }
   $task.Result
 }
 
 $script:manager = $null
 $script:thumb = $null
+$script:lastMedia = $null
 
 function Get-Media {
   if (-not $script:manager) {
     $script:manager = Wait-Op ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
   }
   $s = $script:manager.GetCurrentSession()
-  if (-not $s) { $script:thumb = $null; return $null }
-  $p = Wait-Op ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+  if (-not $s) { $script:thumb = $null; $script:lastMedia = $null; return $null }
+  # the helper answers one command at a time: a music app slow to reply must not hold up the rest, so keep the last song meanwhile
+  try { $p = Wait-Op ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties]) 800 }
+  catch { return $script:lastMedia }
   $script:thumb = $p.Thumbnail
-  @{
+  $script:lastMedia = @{
     title   = $p.Title
     artist  = $p.Artist
     album   = $p.AlbumTitle
@@ -518,6 +521,7 @@ function Get-Media {
     playing = ($s.GetPlaybackInfo().PlaybackStatus.ToString() -eq 'Playing')
     hasArt  = [bool]$p.Thumbnail
   }
+  $script:lastMedia
 }
 
 function Get-Art {
