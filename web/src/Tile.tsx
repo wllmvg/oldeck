@@ -2,6 +2,7 @@ import { useState, type CSSProperties } from "react";
 import type { PressResult } from "./agent";
 import type { Item } from "./types";
 import { Full, Glance, type Ctx } from "./widgets";
+import { KeyIcon } from "./KeyIcon";
 
 type KeyState = "idle" | "run" | "ok" | "err";
 
@@ -51,7 +52,7 @@ function Key({ item, style, onPress }: { item: Item; style: CSSProperties; onPre
   return (
     <button className={`key ${state}`} style={style} onClick={press} aria-busy={state === "run"}>
       <span className="face" data-cat={item.category ?? "app"}>
-        <i className={`ti ti-${item.icon}`} aria-hidden="true" />
+        <KeyIcon name={item.icon} />
       </span>
       <span className="label">{item.label}</span>
     </button>

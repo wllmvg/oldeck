@@ -3,6 +3,7 @@ import type { Strings } from "../i18n";
 import type { Item, Layout } from "../types";
 import { box, fits, type Box } from "./ops";
 import { catOf } from "../Tile";
+import { KeyIcon } from "../KeyIcon";
 
 type Drag = { id: string; mode: "move" | "size"; x: number; y: number; dc: number; dr: number; active: boolean };
 
@@ -113,7 +114,7 @@ export function EditGrid(props: {
             onKeyDown={(e) => keys(e, it)}
             onClick={() => (dropped.current ? (dropped.current = false) : props.onSelect(it.id))}
           >
-            <i className={`ti ti-${it.icon}`} aria-hidden="true" />
+            {it.kind === "key" ? <KeyIcon name={it.icon} /> : <i className={`ti ti-${it.icon}`} aria-hidden="true" />}
             <span>{it.label}</span>
           </button>
           <span className="resize" aria-hidden="true" onPointerDown={(e) => down(e, it, "size")} onPointerMove={(e) => move(e, it)} onPointerUp={up} onPointerCancel={up} />

@@ -203,26 +203,47 @@ input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
+.key {
+  container-type: size;
+}
 .face {
+  --c1: #3c3f49;
+  --c2: #1a1b20;
   height: calc(100% - 22px);
   max-width: 100%;
   aspect-ratio: 1;
-  border-radius: 24%;
+  /* a fixed radius from the key's short side: a 1x2 key keeps round corners instead of stretched ones */
+  border-radius: calc(min(100cqw, 100cqh - 22px) * 0.26);
   display: grid;
   place-items: center;
-  background: var(--cat-app);
+  background:
+    radial-gradient(120% 90% at 18% 0%, rgba(255, 255, 255, 0.24), transparent 55%),
+    linear-gradient(155deg, var(--c1), var(--c2));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 10px 20px -8px var(--c2),
+    0 2px 6px rgba(0, 0, 0, 0.45);
   color: #fff;
   container-type: size;
   transition: transform 160ms var(--ease), box-shadow 150ms;
 }
-.face i {
-  font-size: 48cqmin;
+.face i,
+.face .kicon {
+  font-size: 46cqmin;
+  width: 46cqmin;
+  height: 46cqmin;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.3));
+  transition: transform 160ms var(--ease);
 }
-.face[data-cat="system"] { background: var(--cat-system); }
-.face[data-cat="media"] { background: var(--cat-media); }
-.face[data-cat="ai"] { background: var(--cat-ai); }
-.face[data-cat="home"] { background: var(--cat-home); }
-.face[data-cat="game"] { background: var(--cat-game); }
+.face i {
+  height: auto;
+}
+.face[data-cat="system"] { --c1: #1cb9d2; --c2: #065c6e; }
+.face[data-cat="media"] { --c1: #e8981f; --c2: #864c04; }
+.face[data-cat="ai"] { --c1: #e8805a; --c2: #8f3f27; }
+.face[data-cat="home"] { --c1: #43b87e; --c2: #1a5b3b; }
+.face[data-cat="game"] { --c1: #9284f7; --c2: #4637b8; }
 .label {
   max-width: 100%;
   font-size: 13px;
@@ -814,7 +835,10 @@ input:focus-visible {
 .eitem.is-widget .eitem-body {
   border: 1px solid #2a2a2a;
 }
-.eitem-body i {
+.eitem-body i,
+.eitem-body .kicon {
+  width: 24px;
+  height: 24px;
   font-size: 24px;
 }
 .eitem-body span {
@@ -3638,16 +3662,10 @@ button:disabled {
   border-radius: 10px;
 }
 
-/* ---------- keys: a little light on top, and a pop when pressed ---------- */
-.face {
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, 0.18));
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.18);
-}
-.key:active .face i {
+/* ---------- keys: the icon gives a little when pressed ---------- */
+.key:active .face i,
+.key:active .face .kicon {
   transform: scale(0.88);
-}
-.face i {
-  transition: transform 160ms var(--ease);
 }
 
 @media (prefers-reduced-motion: reduce) {
