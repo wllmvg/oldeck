@@ -22,6 +22,7 @@
   <nav class="links" aria-label="Secciones">
     <a href="#como" data-i18n="navHow">Cómo funciona</a>
     <a href="#funciones" data-i18n="navFeatures">Funciones</a>
+    <a href="#seguridad" data-i18n="navSec">Seguridad</a>
     <a href="#instalar" data-i18n="navInstall">Instalar</a>
     <a href="https://github.com/wllmvg/oldeck" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#brand-github"/></svg>GitHub</a>
   </nav>
@@ -197,36 +198,59 @@ PIN  <b>482 913</b></pre>
 </section>
 
 <!-- ============ customize on the PC ============ -->
-<section class="sec studio-sec">
-  <div class="studio-copy">
-    <h2 data-i18n="studioTitle">Lo armas a tu gusto desde el PC</h2>
-    <p class="lead" data-i18n="studioLead">En el PC, oldeck abre un centro de personalización: el teléfono es el lienzo. Arrastra teclas y widgets, cambia iconos y colores, añade páginas desde plantillas y revisa tus conexiones.</p>
-  </div>
-  <div class="studio" aria-hidden="true">
-    <div class="st-head"><b>mi-pc</b><span data-i18n="studio">· Centro del panel</span><i class="save" data-i18n="save">Guardar</i></div>
-    <div class="st-desk">
-      <div class="st-pages"><i class="on"></i><i></i><i></i><i></i></div>
-      <div class="st-phone"><i class="wd"></i><i class="ai"></i><i class="sys sel"></i><i class="game"></i><i></i><i></i><i class="sys"></i><i class="med"></i><i class="med"></i><i class="med"></i><i class="add"></i><i class="add"></i></div>
-    </div>
-    <div class="st-drawer">
-      <div class="st-tabs"><span class="on" data-i18n="tabKeys">Teclas</span><span data-i18n="tabTpl">Plantillas</span><span data-i18n="tabConn">Conexiones</span></div>
-      <div class="st-tpls">
-        <div><span class="mini"><i class="wd"></i><i class="game"></i><i class="game"></i><i class="game"></i><i class="med"></i><i class="med"></i></span><b>Gamer</b></div>
-        <div><span class="mini"><i class="wd"></i><i class="med"></i><i class="med"></i><i class="med"></i><i class="med"></i><i class="med"></i></span><b data-i18n="tplMusic">Música</b></div>
-        <div><span class="mini"><i class="wd"></i><i></i><i></i><i class="ai"></i><i class="sys"></i><i class="sys"></i></span><b data-i18n="tplWork">Trabajo</b></div>
+<section class="sec" id="personaliza">
+  <h2 data-i18n="studioTitle">Lo armas a tu gusto desde el PC</h2>
+  <p class="lead" data-i18n="studioLead">Abres oldeck en el navegador del PC y el teléfono aparece como un lienzo. Todo lo cambias ahí, en tu PC; esta página solo te muestra cómo.</p>
+  <ol class="make">
+    <li>
+      <div class="make-art" aria-hidden="true">
+        <span class="mini drag"><i class="wd"></i><i class="ai"></i><i class="sys"></i><i class="game"></i><i></i><i class="spot"></i><i class="sys"></i><i class="med"></i><i class="med"></i><i class="med"></i><i class="med"></i><i class="ghost-key"></i></span>
       </div>
-    </div>
-  </div>
+      <h3><span class="n">1</span><span data-i18n="mk1t">Arrastra</span></h3>
+      <p data-i18n="mk1p">Lleva teclas y widgets desde la biblioteca a cualquier hueco y estíralos desde la esquina.</p>
+    </li>
+    <li>
+      <div class="make-art fan" aria-hidden="true">
+        <span class="mini"><i class="wd"></i><i class="game"></i><i class="game"></i><i class="game"></i><i class="med"></i><i class="med"></i></span>
+        <span class="mini"><i class="wd"></i><i class="med"></i><i class="med"></i><i class="med"></i><i class="med"></i><i class="med"></i></span>
+        <span class="mini"><i class="wd"></i><i></i><i></i><i class="ai"></i><i class="sys"></i><i class="sys"></i></span>
+      </div>
+      <h3><span class="n">2</span><span data-i18n="mk2t">Parte de una plantilla</span></h3>
+      <p data-i18n="mk2p">Gamer, Música, Trabajo o Stream: una página completa en un clic, lista para ajustar.</p>
+    </li>
+    <li>
+      <div class="make-art sync" aria-hidden="true">
+        <span class="pc"><svg class="i"><use href="assets/icons.svg#device-desktop"/></svg></span>
+        <span class="wave"><i></i><i></i><i></i></span>
+        <span class="mini"><i class="wd"></i><i class="ai"></i><i class="sys"></i></span>
+      </div>
+      <h3><span class="n">3</span><span data-i18n="mk3t">Llega al instante</span></h3>
+      <p data-i18n="mk3p">Al guardar, el teléfono cambia solo. No hay que recargar ni volver a emparejar.</p>
+    </li>
+  </ol>
 </section>
 
-<!-- ============ private by design ============ -->
-<section class="sec private">
-  <h2 data-i18n="privTitle">Tuyo y local</h2>
-  <ul>
-    <li><b data-i18n="p1t">Sin nube ni cuentas</b><span data-i18n="p1p">Todo corre en tu PC. Nada sale de él salvo lo que una función necesita, como el clima.</span></li>
-    <li><b data-i18n="p2t">Emparejado con PIN</b><span data-i18n="p2p">Solo los teléfonos que emparejas pueden tocar el panel. La edición completa solo se abre en el propio PC.</span></li>
-    <li><b data-i18n="p3t">Solo tu Wi‑Fi</b><span data-i18n="p3p">El teléfono habla con el PC por la red de tu casa. Código abierto, licencia MIT.</span></li>
+<!-- ============ secure by design ============ -->
+<section class="sec secure" id="seguridad">
+  <h2 data-i18n="privTitle">Seguro y tuyo</h2>
+  <p class="lead" data-i18n="secLead">Un panel que puede pulsar teclas en tu PC tiene que ser difícil de usar por otros. Así lo protegemos:</p>
+  <ul class="guards">
+    <li><svg class="i" aria-hidden="true"><use href="assets/icons.svg#qrcode"/></svg><b data-i18n="g1t">Solo tus teléfonos</b><span data-i18n="g1p">Cada teléfono se empareja una vez con un PIN que solo se ve en tu PC. Sin emparejar, el panel no responde.</span></li>
+    <li><svg class="i" aria-hidden="true"><use href="assets/icons.svg#lock"/></svg><b data-i18n="g2t">Imposible de adivinar</b><span data-i18n="g2p">Tras 10 PIN equivocados, emparejar se pausa y la pausa crece hasta 15 minutos. Probar todos los PIN llevaría unos dos años.</span></li>
+    <li><svg class="i" aria-hidden="true"><use href="assets/icons.svg#shield-lock"/></svg><b data-i18n="g3t">Otras webs no pueden usarlo</b><span data-i18n="g3p">Una página maliciosa abierta en tu teléfono o tu PC no puede mandarle órdenes, ni engañarlo con otro nombre de dominio.</span></li>
+    <li><svg class="i" aria-hidden="true"><use href="assets/icons.svg#device-desktop"/></svg><b data-i18n="g4t">Lo delicado, solo en el PC</b><span data-i18n="g4p">El PIN, el editor completo y las conexiones con Spotify, Discord o Steam solo se abren en el propio PC.</span></li>
+    <li><svg class="i" aria-hidden="true"><use href="assets/icons.svg#cloud-off"/></svg><b data-i18n="p1t">Sin nube ni cuentas</b><span data-i18n="p1p">Todo corre en tu PC. Nada sale de él salvo lo que una función necesita, como el clima.</span></li>
+    <li><svg class="i" aria-hidden="true"><use href="assets/icons.svg#code"/></svg><b data-i18n="g6t">Abierto y probado</b><span data-i18n="g6p">Código abierto con licencia MIT y pruebas automáticas de cada una de estas protecciones.</span></li>
   </ul>
+  <div class="attack">
+    <p class="attack-t" data-i18n="atkT">Lo atacamos nosotros, desde otro equipo del mismo Wi‑Fi:</p>
+    <dl>
+      <div><dt>7.803</dt><dd data-i18n="atk1">PIN probados en 20 segundos</dd></div>
+      <div><dt>0</dt><dd data-i18n="atk2">aciertos: el bloqueo frenó 7.793</dd></div>
+      <div><dt>6 / 6</dt><dd data-i18n="atk3">accesos sin permiso rechazados</dd></div>
+    </dl>
+  </div>
+  <p class="note"><svg class="i" aria-hidden="true"><use href="assets/icons.svg#wifi"/></svg><span data-i18n="secNote">Úsalo en el Wi‑Fi de tu casa. Dentro de tu red la conexión no va cifrada, así que en redes compartidas (café, universidad) mejor cierra oldeck o marca esa red como Pública en Windows.</span></p>
 </section>
 
 <!-- ============ light on resources ============ -->
