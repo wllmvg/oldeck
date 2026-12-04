@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Strings } from "./i18n";
 
-type State = "idle" | "busy" | "format" | "bad" | "net";
+type State = "idle" | "busy" | "format" | "bad" | "net" | "locked";
 
 const deviceName = () => {
   const ua = navigator.userAgent;
@@ -12,6 +12,7 @@ export function Pair({ t, onDone }: { t: Strings; onDone: () => void }) {
   const fromQr = new URLSearchParams(location.search).get("pin") ?? "";
   const [pin, setPin] = useState(fromQr);
   const [state, setState] = useState<State>("idle");
+  const [wait, setWait] = useState(0);
 
   const submit = async (p: string) => {
     if (!/^\d{6}$/.test(p)) return setState("format");
@@ -22,6 +23,10 @@ export function Pair({ t, onDone }: { t: Strings; onDone: () => void }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ pin: p, name: deviceName() }),
       });
+      if (r.status === 429) {
+        setWait(Math.ceil(Number(r.headers.get("retry-after") ?? 60) / 60));
+        return setState("locked");
+      }
       if (!r.ok) return setState("bad");
       history.replaceState(null, "", "/"); // the PIN is spent; keep it out of history
       onDone();
@@ -35,7 +40,7 @@ export function Pair({ t, onDone }: { t: Strings; onDone: () => void }) {
     if (/^\d{6}$/.test(fromQr)) submit(fromQr);
   }, []);
 
-  const message = { idle: "", busy: t.connecting, format: t.pinFormat, bad: t.badPin, net: t.netError }[state];
+  const message = { idle: "", busy: t.connecting, format: t.pinFormat, bad: t.badPin, net: t.netError, locked: t.pairLocked(wait) }[state];
   return (
     <main className="pair">
       <h1>{t.pairTitle}</h1>

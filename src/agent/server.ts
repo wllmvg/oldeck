@@ -87,6 +87,8 @@ export function startServer(o: AgentOptions) {
       if (path === "/api/pair") {
         if (req.method !== "POST") return json({ error: "method" }, 405);
         if (!/^application\/json\b/i.test(req.headers.get("content-type") ?? "")) return json({ error: "json only" }, 415);
+        const wait = o.pairing.lockedFor();
+        if (wait > 0) return json({ error: "locked", retryAfter: Math.ceil(wait / 1000) }, 429, { "retry-after": String(Math.ceil(wait / 1000)) });
         const body = (await req.json().catch(() => null)) as { pin?: unknown; name?: unknown } | null;
         const token = await o.pairing.pair(body?.pin, body?.name);
         if (!token) return json({ error: "bad-pin" }, 401);
@@ -131,6 +133,9 @@ export function startServer(o: AgentOptions) {
       }
       if (path.startsWith("/api/") || path === "/ws") {
         if (!device) return json({ error: "not-paired" }, 401);
+        // a page on another site must not open the socket, even if a browser sent the cookie along
+        const wsOrigin = path === "/ws" ? req.headers.get("origin") : null;
+        if (wsOrigin && !hostAllowed(URL.parse(wsOrigin)?.host ?? null)) return text("forbidden: bad origin", 403);
         if (path === "/api/media/art") {
           const art = o.live?.art();
           // the URL carries a version, so a cover can be cached for good
@@ -413,6 +418,8 @@ async function pairPage(o: AgentOptions): Promise<string> {
   const qr = await QRCode.toString(`${url}/?pin=${o.pairing.pin}`, { type: "svg", margin: 1, color: { dark: "#000000", light: "#ffffff" } });
   const s = (es: string, en: string) => (o.spanish ? es : en);
   // the page reloads every 5 s, so a phone that just paired shows up here
+  const lockMin = Math.ceil(o.pairing.lockedFor() / 60_000);
+  const locked = lockMin > 0 ? `<p class="warn">${s(`Alguien probó muchos PIN equivocados. Por seguridad, emparejar está en pausa ${lockMin} min. Los teléfonos ya conectados siguen funcionando.`, `Someone tried many wrong PINs. For safety, pairing is paused for ${lockMin} min. Phones already paired keep working.`)}</p>` : "";
   const last = o.pairing.last;
   const mins = last ? Math.floor((Date.now() - Date.parse(last.createdAt)) / 60_000) : Infinity;
   const ago = mins < 1 ? s("ahora mismo", "just now") : s(`hace ${mins} min`, `${mins} min ago`);
@@ -422,8 +429,8 @@ async function pairPage(o: AgentOptions): Promise<string> {
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#000;color:#EDEDED;font:16px/1.5 system-ui,sans-serif}
 main{display:flex;gap:40px;align-items:center;padding:32px}.qr{width:240px;border-radius:16px;overflow:hidden;background:#fff}
 h1{font-size:24px;font-weight:600;margin:0 0 8px}p{margin:0 0 16px;color:#9A9A9A;max-width:32ch}
-.done{display:flex;align-items:center;gap:6px;color:#34D399;font-weight:500}.here{display:inline-block;margin-top:8px;padding:10px 16px;border-radius:10px;background:#22D3EE;color:#000;font-weight:500;text-decoration:none}.pin{font-size:44px;font-weight:600;letter-spacing:.12em;font-variant-numeric:tabular-nums;color:#EDEDED}code{color:#EDEDED}</style></head>
-<body><main><div class="qr">${qr}</div><div>${done}<h1>${s("Conecta tu teléfono", "Pair your phone")}</h1>
+.warn{color:#FBBF24;font-weight:500}.done{display:flex;align-items:center;gap:6px;color:#34D399;font-weight:500}.here{display:inline-block;margin-top:8px;padding:10px 16px;border-radius:10px;background:#22D3EE;color:#000;font-weight:500;text-decoration:none}.pin{font-size:44px;font-weight:600;letter-spacing:.12em;font-variant-numeric:tabular-nums;color:#EDEDED}code{color:#EDEDED}</style></head>
+<body><main><div class="qr">${qr}</div><div>${done}${locked}<h1>${s("Conecta tu teléfono", "Pair your phone")}</h1>
 <p>${s("Escanea el código con la cámara del teléfono, o abre", "Scan the code with the phone's camera, or open")} <code>${url}</code> ${s("y escribe este PIN:", "and type this PIN:")}</p>
 <div class="pin">${o.pairing.pin}</div><p>${s("El teléfono debe estar en el mismo Wi‑Fi. El PIN cambia después de cada conexión.", "The phone must be on the same Wi‑Fi. The PIN changes after every pairing.")}</p>
 <a class="here" href="/?pin=${o.pairing.pin}">${s("Usar el panel en este PC", "Use the panel on this PC")}</a></div></main></body></html>`;

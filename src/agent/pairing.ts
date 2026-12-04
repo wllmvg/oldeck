@@ -11,6 +11,9 @@ export interface Device {
 
 export const COOKIE = "oldeck_token";
 export const MAX_TRIES = 10;
+/** after MAX_TRIES wrong PINs nobody can pair for this long, doubling each time up to LOCK_MAX */
+export const LOCK_MIN = 60_000;
+export const LOCK_MAX = 15 * 60_000;
 const FILE = "devices.json";
 
 const sha = (s: string) => createHash("sha256").update(s).digest();
@@ -20,6 +23,10 @@ const newPin = () => String(randomInt(0, 1_000_000)).padStart(6, "0");
 export class Pairing {
   pin = newPin();
   private tries = 0;
+  private lockMs = 0;
+  private lockedUntil = 0;
+  /** the clock, swappable in tests */
+  now = () => Date.now();
   private devices: Device[] = [];
 
   static async load(): Promise<Pairing> {
@@ -33,13 +40,27 @@ export class Pairing {
     this.tries = 0;
   }
 
-  /** Returns a new device token, or null for a wrong PIN. Too many wrong tries, or a success, retire the PIN. */
+  /** Milliseconds until pairing opens again after too many wrong PINs; 0 when open. */
+  lockedFor(): number {
+    return Math.max(0, this.lockedUntil - this.now());
+  }
+
+  /**
+   * Returns a new device token, or null for a wrong PIN or while locked. Too many wrong tries retire the PIN
+   * and lock pairing for a while, so guessing all million PINs would take months instead of minutes.
+   */
   async pair(pin: unknown, name: unknown): Promise<string | null> {
+    if (this.lockedFor() > 0) return null;
     if (typeof pin !== "string" || !same(sha(pin), sha(this.pin))) {
-      if (++this.tries >= MAX_TRIES) this.regenerate();
+      if (++this.tries >= MAX_TRIES) {
+        this.regenerate();
+        this.lockMs = Math.min(LOCK_MAX, this.lockMs ? this.lockMs * 2 : LOCK_MIN);
+        this.lockedUntil = this.now() + this.lockMs;
+      }
       return null;
     }
     this.regenerate();
+    this.lockMs = 0;
     const token = randomBytes(32).toString("hex");
     this.devices.push({
       id: randomBytes(6).toString("hex"),

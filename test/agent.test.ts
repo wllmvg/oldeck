@@ -12,12 +12,12 @@ import { consentApp } from "../src/agent/calls";
 import { decodeFrames, encodeFrame, isDiscordId, memberFrom } from "../src/agent/discord";
 import { downloadFrom, friendsFrom, parseVdf } from "../src/agent/steam";
 import type { PhoneSettings } from "../src/agent/config";
-import { hostAllowed } from "../src/agent/guard";
+import { hostAllowed, lanAddresses } from "../src/agent/guard";
 import { parseCombo } from "../src/agent/keys";
 import { defaultLayout, saveLayout, validateLayout, type Action } from "../src/agent/layout";
 import { addItem, addKey, addTemplatePage, firstFree, minGrid, place, removePage } from "../web/src/edit/ops";
 import { library, templates } from "../web/src/templates";
-import { COOKIE, MAX_TRIES, Pairing, readCookie } from "../src/agent/pairing";
+import { COOKIE, LOCK_MAX, LOCK_MIN, MAX_TRIES, Pairing, readCookie } from "../src/agent/pairing";
 import { storageFrom, systemFrom, type Live } from "../src/agent/live";
 import { statsFrom, wifiFrom } from "../src/agent/net";
 import { adviceFrom, myChampionFrom, opggRegion, overallFrom, parseOpgg, rivalTagsFrom, rolesFrom } from "../src/agent/opgg";
@@ -109,6 +109,35 @@ describe("pairing", () => {
     const pin = p.pin;
     for (let i = 0; i < MAX_TRIES; i++) expect(await p.pair("x", "")).toBeNull();
     expect(p.pin).not.toBe(pin);
+  });
+  test("too many wrong PINs lock pairing, longer each time, and a success resets it", async () => {
+    const p = await Pairing.load();
+    let now = 1_000_000;
+    p.now = () => now;
+    const wrong = async () => {
+      for (let i = 0; i < MAX_TRIES; i++) expect(await p.pair("000000" === p.pin ? "111111" : "000000", "")).toBeNull();
+    };
+    await wrong();
+    expect(p.lockedFor()).toBe(LOCK_MIN);
+    expect(await p.pair(p.pin, "x")).toBeNull(); // even the right PIN waits
+    now += LOCK_MIN;
+    expect(p.lockedFor()).toBe(0);
+    await wrong();
+    expect(p.lockedFor()).toBe(LOCK_MIN * 2);
+    for (let i = 0; i < 6; i++) {
+      now += p.lockedFor();
+      await wrong();
+    }
+    expect(p.lockedFor()).toBe(LOCK_MAX); // capped
+    now += LOCK_MAX;
+    expect(await p.pair(p.pin, "Phone")).toBeString();
+    await wrong();
+    expect(p.lockedFor()).toBe(LOCK_MIN); // back to the shortest after a success
+  });
+  test("guessing every PIN would take months, not minutes", () => {
+    // each locked window allows MAX_TRIES guesses out of a million, at best one window per LOCK_MAX
+    const days = (1_000_000 / MAX_TRIES / 2) * LOCK_MAX / 86_400_000;
+    expect(days).toBeGreaterThan(300);
   });
   test("reads the cookie", () => {
     expect(readCookie(`a=1; ${COOKIE}=abc; b=2`)).toBe("abc");
@@ -254,6 +283,54 @@ describe("server", () => {
     expect((await post("http://evil.example")).status).toBe(403);
     expect((await post(base)).status).toBe(303);
     expect(await (await fetch(`${base}/spotify`)).text()).toContain("Conectar con Spotify");
+  });
+  test("a phone cookie is HttpOnly and same-site only, so pages can't read or send it", async () => {
+    const p = pairing.pin;
+    const r = await fetch(`${base}/api/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pin: p }) });
+    const set = r.headers.get("set-cookie")!;
+    expect(set).toContain("HttpOnly");
+    expect(set).toContain("SameSite=Strict");
+  });
+  test("pairing only takes JSON by POST", async () => {
+    expect((await fetch(`${base}/api/pair`)).status).toBe(405);
+    expect((await fetch(`${base}/api/pair`, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ pin: pairing.pin }) })).status).toBe(415);
+  });
+  test("a made-up token, or none, can't open the socket or read anything", async () => {
+    const fake = { cookie: `${COOKIE}=${"a".repeat(64)}` };
+    expect((await fetch(`${base}/api/layout`.replace("localhost", "127.0.0.1"), { headers: fake })).status).toBe(200); // loopback: the PC editor
+    expect((await fetch(`${base}/api/media/art`, { headers: fake })).status).toBe(401);
+    expect((await fetch(`${base}/ws`, { headers: { ...fake, upgrade: "websocket", connection: "upgrade", "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==", "sec-websocket-version": "13" } })).status).toBe(401);
+  });
+  test("another site can't open the socket, even with the phone's cookie", async () => {
+    const r = await fetch(`${base}/api/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pin: pairing.pin }) });
+    const cookie = r.headers.get("set-cookie")!.split(";")[0]!;
+    const upgrade = (origin: string) =>
+      fetch(`${base}/ws`, { headers: { cookie, origin, upgrade: "websocket", connection: "upgrade", "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==", "sec-websocket-version": "13" } });
+    expect((await upgrade("http://evil.example")).status).toBe(403);
+    expect((await upgrade(base)).status).toBe(101); // the panel itself still connects
+  });
+  const lan = lanAddresses()[0];
+  test.skipIf(!lan)("from another device on the Wi-Fi, PC-only pages and unpaired calls are refused", async () => {
+    const other = `http://${lan}:${server.port}`;
+    expect((await fetch(`${other}/pair`)).status).toBe(403); // the PIN stays on the PC
+    expect((await fetch(`${other}/edit`)).status).toBe(403);
+    expect((await fetch(`${other}/spotify`)).status).toBe(403);
+    expect((await fetch(`${other}/api/layout`)).status).toBe(401);
+    expect((await fetch(`${other}/api/layout`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(defaultLayout(true)) })).status).toBe(401);
+    const hook = await fetch(`${other}/api/claude/hook`, { method: "POST", headers: { "content-type": "application/json", "x-oldeck-token": "secret" }, body: "{}" });
+    expect(hook.status).toBe(403); // the right secret, but not from this PC
+  });
+  test("ten wrong PINs pause pairing, and the PC page says so", async () => {
+    const pin = (p: string) => fetch(`${base}/api/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pin: p }) });
+    for (let i = 0; i < MAX_TRIES; i++) expect((await pin(pairing.pin === "000000" ? "111111" : "000000")).status).toBe(401);
+    const locked = await pin(pairing.pin);
+    expect(locked.status).toBe(429);
+    expect(Number(locked.headers.get("retry-after"))).toBe(LOCK_MIN / 1000);
+    expect(await (await fetch(`${base}/pair`)).text()).toContain("emparejar está en pausa");
+    const later = Date.now() + LOCK_MIN;
+    pairing.now = () => later;
+    expect((await pin(pairing.pin)).status).toBe(200);
+    pairing.now = () => Date.now();
   });
   test("/pair is for the computer only", async () => {
     // fetch from this process is loopback, so the page renders and carries the PIN

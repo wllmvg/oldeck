@@ -7,6 +7,7 @@ import { useEditor } from "./edit/useEditor";
 import { Sheet, type SheetContent } from "./PluginView";
 import { LolPopup } from "./lol";
 import { fullscreenOnTouch, RotateGate } from "./Orientation";
+import { keepAwake } from "./awake";
 import { Settings } from "./Settings";
 import { AskView } from "./claude";
 import { catOf, Tile } from "./Tile";
@@ -165,7 +166,13 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
 
   if (!layout || !shownLayout) return <p className="center">{t.loading}</p>;
   return (
-    <div className="deck" onPointerDown={fullscreenOnTouch}>
+    <div
+      className="deck"
+      onPointerDown={(e) => {
+        fullscreenOnTouch(e);
+        keepAwake(); // the screen stays on while the panel is open
+      }}
+    >
       <RotateGate t={t} />
       <header className="status">
         <span className={`conn ${online ? "on" : ""}`} aria-hidden="true" />

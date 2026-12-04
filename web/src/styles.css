@@ -3697,3 +3697,27 @@ button:disabled {
 .eitem-body[data-wcat="game"] { --rgb: 108, 92, 231; --hue: #ab9fff; }
 /* in template previews a widget shows its colour softer than a key, so both still read apart */
 .lz-mini span.w[data-cat] { opacity: 0.55; }
+
+/* ---------- LoL tabs: what doesn't fit scrolls down instead of being cut ---------- */
+.lol-pane {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.lol-pane .lol-build,
+.lol-pane .lol-mine {
+  overflow: visible;
+  flex: none;
+}
+
+/* the keep-awake video: black, behind everything, never in the way */
+.awake {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -1;
+  pointer-events: none;
+  background: #000;
+}
