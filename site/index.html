@@ -43,6 +43,7 @@
         <li><svg class="i" aria-hidden="true"><use href="assets/icons.svg#brand-windows"/></svg><span data-i18n="factWin">Windows 10 y 11</span></li>
         <li><svg class="i" aria-hidden="true"><use href="assets/icons.svg#device-mobile"/></svg><span data-i18n="factPhone">Cualquier teléfono con navegador</span></li>
         <li><svg class="i" aria-hidden="true"><use href="assets/icons.svg#cloud-off"/></svg><span data-i18n="factLocal">Sin app, sin cuenta, sin nube</span></li>
+        <li><svg class="i" aria-hidden="true"><use href="assets/icons.svg#gauge"/></svg><span data-i18n="factLight">Ligero: unos 180 MB de RAM y nada de datos móviles</span></li>
       </ul>
     </div>
   </div>
@@ -66,18 +67,17 @@
       <div class="phone" aria-hidden="true">
         <div class="status"><b>mi-pc</b><span data-i18n="home">Inicio</span></div>
         <div class="deck">
-          <div class="k wd np"><span class="art"></span><span class="np-t"><small data-i18n="playing">Sonando</small><b id="ph-track">Lofi beats · Chillhop</b></span></div>
-          <div class="k ai"><svg class="i"><use href="assets/icons.svg#sparkles"/></svg><span>Claude</span></div>
-          <div class="k sys"><svg class="i"><use href="assets/icons.svg#screenshot"/></svg><span data-i18n="kSnip">Recorte</span></div>
-          <div class="k game"><svg class="i"><use href="assets/icons.svg#video"/></svg><span>Clip 30 s</span></div>
-          <div class="k"><svg class="i"><use href="assets/icons.svg#folder"/></svg><span data-i18n="kFiles">Archivos</span></div>
-          <div class="k"><svg class="i"><use href="assets/icons.svg#brand-vscode"/></svg><span>VS Code</span></div>
-          <div class="k sys"><svg class="i"><use href="assets/icons.svg#settings"/></svg><span data-i18n="kSettings">Ajustes</span></div>
-          <div class="k med"><svg class="i"><use href="assets/icons.svg#player-skip-back"/></svg><span data-i18n="kPrev">Anterior</span></div>
-          <div class="k med"><svg class="i"><use href="assets/icons.svg#player-play"/></svg><span>Play</span></div>
-          <div class="k med" id="ph-next"><svg class="i"><use href="assets/icons.svg#player-skip-forward"/></svg><span data-i18n="kNext">Siguiente</span></div>
-          <div class="k med"><svg class="i"><use href="assets/icons.svg#volume-2"/></svg><span>Vol −</span></div>
-          <div class="k med"><svg class="i"><use href="assets/icons.svg#volume"/></svg><span>Vol +</span></div>
+          <div class="wd np"><span class="art"></span><span class="np-t"><small><svg class="i"><use href="assets/icons.svg#music"/></svg><span data-i18n="playing">Sonando</span></small><b id="ph-track">Lofi beats · Chillhop</b></span></div>
+          <div class="k ai long"><span class="face"><svg class="i"><use href="assets/icons.svg#f-sparkles"/></svg></span><span>Claude</span></div>
+          <div class="wd ring" style="--v:.61"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42"/><circle class="fill" cx="50" cy="50" r="42"/></svg><span><b>61%</b><small>RAM</small></span></div>
+          <div class="wd ring" style="--v:.23"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42"/><circle class="fill" cx="50" cy="50" r="42"/></svg><span><b>23%</b><small>CPU</small></span></div>
+          <div class="k game"><span class="face"><svg class="i"><use href="assets/icons.svg#f-video"/></svg></span><span>Clip 30 s</span></div>
+          <div class="k sys"><span class="face"><svg class="i"><use href="assets/icons.svg#f-settings"/></svg></span><span data-i18n="kSettings">Ajustes</span></div>
+          <div class="k"><span class="face"><svg class="i"><use href="assets/icons.svg#f-folder"/></svg></span><span data-i18n="kFiles">Archivos</span></div>
+          <div class="k med"><span class="face"><svg class="i"><use href="assets/icons.svg#f-player-skip-back"/></svg></span><span data-i18n="kPrev">Anterior</span></div>
+          <div class="k med"><span class="face"><svg class="i"><use href="assets/icons.svg#f-player-play"/></svg></span><span>Play</span></div>
+          <div class="k med" id="ph-next"><span class="face"><svg class="i"><use href="assets/icons.svg#f-player-skip-forward"/></svg></span><span data-i18n="kNext">Siguiente</span></div>
+          <div class="k med"><span class="face"><svg class="i"><use href="assets/icons.svg#volume"/></svg></span><span>Vol +</span></div>
         </div>
         <div class="dots"><i class="on"></i><i></i><i></i><i></i></div>
         <p class="ok" id="ph-ok"><svg class="i"><use href="assets/icons.svg#check"/></svg><span data-i18n="done">Hecho</span></p>
@@ -227,6 +227,19 @@ PIN  <b>482 913</b></pre>
     <li><b data-i18n="p2t">Emparejado con PIN</b><span data-i18n="p2p">Solo los teléfonos que emparejas pueden tocar el panel. La edición completa solo se abre en el propio PC.</span></li>
     <li><b data-i18n="p3t">Solo tu Wi‑Fi</b><span data-i18n="p3p">El teléfono habla con el PC por la red de tu casa. Código abierto, licencia MIT.</span></li>
   </ul>
+</section>
+
+<!-- ============ light on resources ============ -->
+<section class="sec light" id="ligero">
+  <h2 data-i18n="lightTitle">Ligero de verdad</h2>
+  <p class="lead" data-i18n="lightLead">oldeck se queda en segundo plano sin que lo notes. Medido en un PC con Windows 11 y el panel abierto en el teléfono:</p>
+  <ul class="nums">
+    <li><b>~180 MB</b><span data-i18n="l1">de RAM en el PC, sumando el agente y el ayudante de Windows. Menos que una pestaña de Chrome.</span></li>
+    <li><b>~2 %</b><span data-i18n="l2">de un solo núcleo de CPU, con los datos en vivo actualizándose.</span></li>
+    <li><b>0 MB</b><span data-i18n="l3">de datos móviles: el teléfono habla con el PC por tu Wi‑Fi, sin pasar por internet.</span></li>
+    <li><b>&lt; 2 MB</b><span data-i18n="l4">es todo lo que el teléfono descarga del PC, una sola vez.</span></li>
+  </ul>
+  <p class="note" data-i18n="lightNote">Solo sale a internet lo que una función necesita: el clima, el ping y, si los conectas, Spotify, Discord y las estadísticas de League of Legends. La prueba de velocidad gasta datos solo cuando la pides.</p>
 </section>
 
 <!-- ============ install ============ -->

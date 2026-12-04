@@ -1,44 +1,148 @@
+<div align="center">
+
 # oldeck
 
-Panel de control para tu PC con Windows desde el navegador de cualquier teléfono.
+**Tu teléfono viejo, convertido en el panel de control de tu PC con Windows.**
 
-## Uso
+Atajos, música, el estado del PC, Claude Code y tu partida de League of Legends, a un toque y sin cambiar de ventana.
+Sin app, sin cuenta, sin nube: el teléfono solo abre una página en tu Wi‑Fi.
 
-Requiere [Bun](https://bun.sh) 1.4+.
+[![Windows 10 y 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0b8ba1?style=flat-square)](#instalación)
+[![Bun 1.4+](https://img.shields.io/badge/Bun-1.4%2B-f5a742?style=flat-square)](https://bun.sh)
+[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-6c5ce7?style=flat-square)](LICENSE)
+[![100 % local](https://img.shields.io/badge/100%25-local-2f8a5c?style=flat-square)](#tuyo-y-local)
 
-```sh
-bun install
-bun run start          # compila el panel y arranca el agente
+<img src="docs/media/tour.gif" alt="El panel de oldeck en un teléfono: Inicio con anillos de RAM y CPU, la página Monitor, la hoja de Sistema, la partida de League of Legends y el mezclador de volumen" width="844">
+
+[Funciones](#funciones) · [Ligero](#ligero-de-verdad) · [Instalación](#instalación) · [Personalizar](#personaliza-tu-panel) · [Claude Code](#claude-code) · [Problemas](#si-el-teléfono-no-conecta)
+
+</div>
+
+---
+
+## Funciones
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/phone-home.png" alt="Página de inicio con reloj, lo que suena, teclas y anillos de RAM, CPU y disco"></td>
+    <td width="50%"><img src="docs/media/phone-monitor.png" alt="Página Monitor con CPU, RAM, GPU, clima, velocidad y ping"></td>
+  </tr>
+  <tr>
+    <td><b>Teclas y widgets en vivo.</b> Abre apps, lanza atajos, escribe texto o encadena macros. Los widgets muestran datos de un vistazo: en 1×1, la RAM o la CPU son un anillo que se llena.</td>
+    <td><b>El estado del PC, siempre a la vista.</b> CPU, RAM, GPU, red y temperaturas en vivo; espacio en disco, latencia de internet y un test de velocidad cuando lo pidas.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/phone-lol.png" alt="Partida de League of Legends en curso con alertas, rival de línea y control de Flash"></td>
+    <td><img src="docs/media/phone-alert.png" alt="Alerta emergente: la jungla rival está muerta"></td>
+  </tr>
+  <tr>
+    <td><b>Tu partida de League of Legends.</b> En selección, builds y enfrentamientos; en partida, tu rival de línea, el oro y los niveles que le llevas, y quién usó Flash.</td>
+    <td><b>Alertas que llaman tu atención.</b> Dragón, barón y muertes rivales aparecen como ventana emergente, para que las veas sin despegar los ojos del juego.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/sheet-system.png" alt="Vista completa de Sistema"></td>
+    <td><img src="docs/media/sheet-mixer.png" alt="Mezclador de volumen por app"></td>
+  </tr>
+  <tr>
+    <td><b>Cada widget se abre en grande.</b> Toca uno para ver todo su detalle, con el color de su categoría.</td>
+    <td><b>Volumen por app.</b> Sube, baja o silencia cada programa por separado, sin abrir el mezclador de Windows.</td>
+  </tr>
+</table>
+
+Y además:
+
+- **Claude Code:** responde permisos y preguntas desde el teléfono, y mira tus sesiones y los tokens de la ventana de 5 horas.
+- **El panel sigue a la app que tienes al frente:** abres VS Code y aparecen tus atajos de código; abres League of Legends y aparece la partida.
+- **Música:** lo que suena, con carátula y controles; Spotify con letras y listas.
+- **Discord, Steam y On Air:** llamadas, amigos y descargas, y qué apps usan tu micrófono.
+- **Clima** de tu ciudad comparado con la temperatura del PC.
+- **Bloqueo automático** de Windows si te alejas con el teléfono.
+
+## Personaliza tu panel
+
+<img src="docs/media/pc-studio.png" alt="Centro del panel en el PC: el teléfono como lienzo editable, con la biblioteca de teclas y widgets debajo" width="100%">
+
+En el PC, oldeck abre un **centro del panel** donde el teléfono es el lienzo: arrastra teclas y widgets desde la biblioteca, cambia iconos y colores, añade páginas desde plantillas (Gamer, Música, Trabajo, Stream) y revisa tus conexiones. También puedes editar desde el propio teléfono con **Editar**.
+
+## Ligero de verdad
+
+Medido en un PC con Windows 11 y el panel abierto en el teléfono:
+
+| | |
+|---|---|
+| **~180 MB de RAM** | El agente y el ayudante de Windows juntos. Menos que una pestaña de Chrome. |
+| **~2 % de CPU** | De un solo núcleo, con los datos en vivo actualizándose. |
+| **0 MB de datos móviles** | El teléfono habla con el PC por tu Wi‑Fi, sin pasar por internet. |
+| **< 2 MB de descarga** | Es todo lo que el teléfono baja del PC, una sola vez. |
+
+Solo sale a internet lo que una función necesita: el clima, el ping y, si los conectas, Spotify, Discord y las estadísticas de League of Legends. El test de velocidad gasta datos solo cuando lo pides.
+
+## Tuyo y local
+
+- **Sin nube ni cuentas.** Todo corre en tu PC.
+- **Emparejado con PIN.** Solo los teléfonos que emparejas pueden usar el panel; la edición completa solo se abre en el propio PC.
+- **Solo tu Wi‑Fi.** El teléfono habla con el PC por la red de tu casa.
+
+## Instalación
+
+Necesitas Windows 10 u 11 y unos cinco minutos. Los comandos van en PowerShell.
+
+**1. Instala [Bun](https://bun.sh)** (1.4 o más nuevo):
+
+```powershell
+powershell -c "irm bun.sh/install.ps1 | iex"
 ```
 
-La consola muestra la dirección para el teléfono, un PIN y un código QR. El código QR también está en `http://localhost:7420/pair`, en el PC. El teléfono debe estar en el mismo Wi‑Fi.
+**2. Descarga oldeck:**
 
-- Arrancar con Windows: `bun run autostart:on` (desactivar: `bun run autostart:off`).
-- Desarrollo: `bun run dev:agent` y `bun run dev:web` en dos terminales; abre `http://localhost:5173`.
+```powershell
+git clone https://github.com/wllmvg/oldeck; cd oldeck
+```
+
+**3. Instala y arranca:**
+
+```powershell
+bun install; bun run start
+```
+
+**4. Conecta el teléfono.** La consola muestra la dirección, un PIN y un código QR (también en `http://localhost:7420/pair`, en el PC). Escanéalo con el teléfono en el mismo Wi‑Fi.
+
+**5. Que arranque con Windows** (opcional):
+
+```powershell
+bun run autostart:on
+```
+
+Para quitarlo: `bun run autostart:off`.
+
+<details>
+<summary><b>Desarrollo</b></summary>
+
+- `bun run dev:agent` y `bun run dev:web` en dos terminales; abre `http://localhost:5173`.
 - Tests: `bun test` y `bun run typecheck`.
+
+</details>
 
 ## Editar el panel
 
-- **En el PC:** abre `http://localhost:7420/edit`. Arrastra teclas y widgets para moverlos, la esquina inferior derecha cambia el tamaño, y una celda vacía añade una tecla. A la derecha se editan nombre, icono, color y acción; a la izquierda, las páginas, el tamaño de la grilla y la vista previa por tamaño de pantalla. Con el teclado: flechas para mover y Shift + flechas para cambiar el tamaño. Solo se abre desde el propio PC.
+- **En el PC:** abre `http://localhost:7420/` en el propio PC. Arrastra teclas y widgets para moverlos; la esquina inferior derecha cambia el tamaño, y una celda vacía añade una tecla. Con el teclado: flechas para mover y Shift + flechas para cambiar el tamaño. El editor completo está en `http://localhost:7420/edit`.
 - **En el teléfono:** toca **Editar** arriba a la derecha. Arrastra para mover, toca una tecla para editarla o una celda vacía para añadir una, y pulsa **Guardar**.
 
-Los cambios se validan en el PC antes de guardarse en `layout.json` y llegan al instante a todos los teléfonos. También puedes seguir editando `layout.json` a mano.
-
-## Contexto y seguridad
+Los cambios se validan en el PC antes de guardarse en `layout.json` y llegan al instante a todos los teléfonos.
 
 El botón de engranaje del panel abre los ajustes:
 
-- **Cambiar de página según la app del PC.** Cada página puede tener una lista de apps en el editor del PC (nombre del proceso, como `code`, `chrome` o `spotify`). Cuando una de ellas pasa al frente, el panel salta a esa página.
+- **Cambiar de página según la app del PC.** Cada página puede tener una lista de apps (nombre del proceso, como `code`, `chrome` o `spotify`). Cuando una de ellas pasa al frente, el panel salta a esa página. El pin de abajo la deja fija.
 - **Bloquear Windows si el teléfono se desconecta**, después de 15 s, 30 s, 1 min o 5 min. Viene apagado. El panel abierto en el navegador del PC no cuenta.
 
-El widget **On Air** muestra qué apps usan el micrófono, con los mismos datos que el indicador de Windows. Su botón silencia Discord con el atajo de Discord (`ctrl+shift+m`): trae su ventana al frente un instante y devuelve el foco. Tocarlo otra vez quita el silencio.
+El widget **On Air** muestra qué apps usan el micrófono, con los mismos datos que el indicador de Windows. Su botón silencia Discord con su atajo (`ctrl+shift+m`).
 
 ## Claude Code
 
 El widget **Claude Code** lee las transcripciones de `~/.claude/projects` en este PC:
 
 - las sesiones recientes y, al abrir una, su conversación en vivo;
-- los tokens de la ventana de 5 horas actual, con la hora en que reinicia, y los de los últimos 7 días. Es un estimado: Claude no publica el límite exacto, así que no hay porcentaje.
+- los tokens de la ventana de 5 horas actual, con la hora en que reinicia, y los de los últimos 7 días. Es un estimado: Claude no publica el límite exacto.
 
 Para responder desde el teléfono los permisos (Permitir / Denegar) y las preguntas de opción múltiple, activa el hook una vez:
 
@@ -46,16 +150,16 @@ Para responder desde el teléfono los permisos (Permitir / Denegar) y las pregun
 bun run claude-hooks:on
 ```
 
-Agrega un hook `PermissionRequest` a `~/.claude/settings.json` y guarda antes una copia en `settings.json.oldeck-backup`. Desde entonces, cada pedido de permiso aparece en el teléfono durante 90 segundos. Si nadie responde, si tocas **Responder en el PC** o si el agente no está corriendo, Claude Code pregunta en el PC como siempre. Para quitarlo: `bun run claude-hooks:off`.
+Agrega un hook `PermissionRequest` a `~/.claude/settings.json` y guarda antes una copia en `settings.json.oldeck-backup`. Cada pedido aparece en el teléfono durante 90 segundos; si nadie responde, si tocas **Responder en el PC** o si el agente no está corriendo, Claude Code pregunta en el PC como siempre. Para quitarlo: `bun run claude-hooks:off`.
 
 ## Si el teléfono no conecta
 
 | Síntoma | Causa y solución |
 |---|---|
-| "localhost rechazó la conexión" en el teléfono | En el teléfono, `localhost` es el propio teléfono. Usa la dirección con IP que muestra la consola (por ejemplo `http://192.168.1.20:7420`) o escanea el QR. La página `http://localhost:7420/pair` solo se abre en el PC. |
-| La página no carga o tarda y falla | El firewall de Windows bloquea el puerto. Revisa el tipo de red en Configuración → Red e Internet → Wi‑Fi → *tu red* → Tipo de perfil de red: en casa debe ser **Privada**. Luego permite a `bun` en redes privadas con la regla de abajo. |
-| Funcionaba y dejó de funcionar tras cambiar la red a Privada | Cuando Windows preguntó la primera vez, `bun.exe` solo se permitió en redes **Públicas**. Crea la regla de abajo para redes privadas. |
-| El QR apunta a una IP `169.254.x.x` | Es un adaptador sin configurar. El agente ya las ignora; si aun así pasa, conecta el PC al Wi‑Fi antes de arrancar oldeck. |
+| "localhost rechazó la conexión" en el teléfono | En el teléfono, `localhost` es el propio teléfono. Usa la dirección con IP que muestra la consola (por ejemplo `http://192.168.1.20:7420`) o escanea el QR. |
+| La página no carga o tarda y falla | El firewall de Windows bloquea el puerto. En Configuración → Red e Internet → Wi‑Fi → *tu red*, el tipo de perfil debe ser **Privada**. Luego permite a `bun` en redes privadas con la regla de abajo. |
+| Funcionaba y dejó de funcionar tras cambiar la red a Privada | Cuando Windows preguntó la primera vez, `bun.exe` solo se permitió en redes **Públicas**. Crea la regla de abajo. |
+| El QR apunta a una IP `169.254.x.x` | Es un adaptador sin configurar. Conecta el PC al Wi‑Fi antes de arrancar oldeck. |
 | "Ese PIN no es correcto" | El PIN cambia después de cada emparejado y tras 10 intentos fallidos. Mira el actual en `http://localhost:7420/pair`, en el PC. |
 
 Regla de firewall (PowerShell **como administrador**; ajusta la ruta si `bun` está en otro sitio, la ves con `(Get-Command bun).Source`):
@@ -67,6 +171,9 @@ New-NetFirewallRule -DisplayName "oldeck" -Direction Inbound -Program "$env:APPD
 Solo abre el puerto 7420 para `bun` y solo en redes privadas.
 
 ## Configuración
+
+<details>
+<summary><b>Archivos, teclas, acciones y widgets</b></summary>
 
 Todo vive en `%APPDATA%\oldeck`:
 
@@ -82,7 +189,7 @@ Una tecla en `layout.json`:
 { "id": "calc", "kind": "key", "col": 2, "row": 2, "label": "Calculadora", "icon": "calculator", "category": "system", "action": { "type": "open", "target": "calc" } }
 ```
 
-- `icon`: cualquier nombre de [Tabler Icons](https://tabler.io/icons).
+- `icon`: cualquier nombre de [Tabler Icons](https://tabler.io/icons); si tiene versión rellena, la tecla la usa.
 - `category`: `app`, `system`, `media`, `ai`, `home` o `game`.
 
 Acciones (`action.type`):
@@ -105,20 +212,44 @@ Widgets (`"kind": "widget"`, con `w` y `h` para el tamaño), que se tocan para a
 | `nowplaying` | Lo que suena en el PC, con carátula y controles. |
 | `mixer` | Volumen general y por app. |
 | `system` | CPU, RAM, GPU, red en vivo, tiempo encendido y temperaturas. |
+| `cpu`, `ram`, `gpu`, `disk` | Un anillo con el porcentaje, pensado para 1×1. |
+| `storage` | Espacio libre en cada disco. |
+| `network` | Latencia de internet y de tu router. |
 | `weather` | Clima actual de tu ciudad y comparación con la temperatura del PC. |
-| `speedtest` | Test de velocidad de internet bajo demanda (unos 25 MB de bajada y 10 MB de subida contra Cloudflare). |
+| `speedtest` | Test de velocidad bajo demanda (unos 25 MB de bajada y 10 MB de subida contra Cloudflare). |
+| `claude` | Sesiones y tokens de Claude Code. |
+| `spotify` | Spotify con letras y listas. |
+| `discord` | Tu llamada de voz de Discord. |
+| `steam` | Amigos y descargas de Steam. |
+| `onair` | Qué apps usan el micrófono. |
+| `lol` | Selección de campeón y partida en curso de League of Legends. |
 
-### Clima y temperaturas
+</details>
 
-- La ciudad del clima va en `settings.json`: `"weather": { "name": "Sogamoso", "lat": 5.7143, "lon": -72.9339 }`. Los datos vienen de [Open-Meteo](https://open-meteo.com) cada 10 minutos.
+<details>
+<summary><b>Clima y temperaturas</b></summary>
+
+- La ciudad del clima va en `settings.json`: `"weather": { "name": "Bogotá", "lat": 4.711, "lon": -74.0721 }`. Los datos vienen de [Open-Meteo](https://open-meteo.com) cada 10 minutos.
 - La temperatura de la GPU NVIDIA se lee con `nvidia-smi`, sin permisos especiales.
-- La de la CPU solo la entrega Windows a programas con permisos de administrador. Para verla, instala [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor), ábrelo como administrador y activa *Options → Remote Web Server → Run* (puerto 8085). oldeck la lee de ahí; si no está abierto, el panel muestra el resto sin ella.
+- La de la CPU solo la entrega Windows a programas con permisos de administrador. Para verla, instala [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor), ábrelo como administrador y activa *Options → Remote Web Server → Run* (puerto 8085).
 
-### Límites conocidos
+</details>
+
+<details>
+<summary><b>Límites conocidos</b></summary>
 
 - Las teclas y el texto no llegan a ventanas abiertas **como administrador** (por ejemplo, el Administrador de tareas) mientras oldeck corra sin permisos de administrador. Es una protección de Windows.
 - **Clip 30 s** pulsa `win+alt+g`: activa antes en Xbox Game Bar la grabación en segundo plano (Configuración → Juegos → Capturas).
 - `nowplaying` muestra apps que se integran con los controles multimedia de Windows (Spotify, navegadores, la mayoría de reproductores).
 - Para recibir el diseño por defecto nuevo tras actualizar oldeck, renombra o borra `layout.json`; se vuelve a crear al arrancar.
+- Si `layout.json` tiene un error, la consola lo explica y el panel muestra el diseño por defecto sin tocar tu archivo.
 
-Si `layout.json` tiene un error, la consola lo explica y el panel muestra el diseño por defecto sin tocar tu archivo.
+</details>
+
+---
+
+<div align="center">
+
+Código abierto bajo la [licencia MIT](LICENSE). Las capturas usan datos de ejemplo.
+
+</div>
