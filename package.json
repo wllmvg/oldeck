@@ -12,6 +12,7 @@
     "autostart:off": "bun src/agent/index.ts --autostart-off",
     "claude-hooks:on": "bun src/agent/index.ts --claude-hooks-on",
     "claude-hooks:off": "bun src/agent/index.ts --claude-hooks-off",
+    "voice:setup": "bun src/agent/index.ts --voice-setup",
     "test": "bun test",
     "typecheck": "tsc --noEmit"
   },

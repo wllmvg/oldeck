@@ -5,23 +5,37 @@ import type { Ctx } from "./widgets";
 
 const R = 42;
 const C = 2 * Math.PI * R;
+/** the ring is an open arc: three quarters of a circle, gap at the bottom */
+const ARC = C * 0.75;
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 const pct = (v: number) => `${Math.round(clamp(v) * 100)}%`;
+const gb = (b: number) => Math.round(b / 1024 ** 3);
 
-/** A ring that fills with a 0..1 value, the number in its middle; it turns red past `warn`. */
-export function Ring({ value, label, text, warn = 0.85 }: { value: number | null; label: string; text?: string; warn?: number }) {
+/** An arc that fills with a 0..1 value, the number in its middle and the name under it like a key label; it turns red past `warn`. */
+export function Ring({ value, label, text, sub, tone, warn = 0.85 }: { value: number | null; label: string; text?: string; sub?: string; tone?: string; warn?: number }) {
   const v = value === null ? 0 : clamp(value);
   return (
-    <span className={`ring ${value !== null && v >= warn ? "hot" : ""}`} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v * 100)}>
-      <svg viewBox="0 0 100 100" aria-hidden="true">
-        <circle className="ring-track" cx="50" cy="50" r={R} />
-        <circle className="ring-fill" cx="50" cy="50" r={R} style={{ strokeDasharray: C, strokeDashoffset: C * (1 - v) }} />
-      </svg>
-      <span className="ring-text">
-        <b>{value === null ? "—" : (text ?? pct(v))}</b>
-        <small>{label}</small>
+    <>
+      <span
+        className={`ring ${value !== null && v >= warn ? "hot" : ""}`}
+        style={tone ? ({ "--tone": tone } as React.CSSProperties) : undefined}
+        role="meter"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(v * 100)}
+      >
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <circle className="ring-track" cx="50" cy="50" r={R} style={{ strokeDasharray: `${ARC} ${C}` }} />
+          {v > 0 && <circle className="ring-fill" cx="50" cy="50" r={R} style={{ strokeDasharray: `${ARC * v} ${C}` }} />}
+        </svg>
+        <span className="ring-text">
+          <b>{value === null ? "—" : (text ?? pct(v))}</b>
+          {sub && <small>{sub}</small>}
+        </span>
       </span>
-    </span>
+      <span className="label">{label}</span>
+    </>
   );
 }
 
@@ -48,14 +62,14 @@ export function Mini({ item, ctx }: { item: Item; ctx: Ctx }): ReactNode {
   const s = live?.system;
   switch (item.widget) {
     case "cpu":
-      return <Ring value={s ? s.cpu : null} label={t.cpu} />;
+      return <Ring value={s ? s.cpu : null} label={t.cpu} sub={s?.cpuTemp != null ? `${Math.round(s.cpuTemp)}°` : undefined} tone="var(--ic-media)" />;
     case "ram":
-      return <Ring value={s ? s.ram.used / s.ram.total : null} label={t.ram} />;
+      return <Ring value={s ? s.ram.used / s.ram.total : null} label={t.ram} sub={s ? `${gb(s.ram.used)}/${gb(s.ram.total)} GB` : undefined} tone="var(--ic-ai)" />;
     case "gpu":
-      return <Ring value={s?.gpu ? s.gpu.load / 100 : null} label={t.gpu} />;
+      return <Ring value={s?.gpu ? s.gpu.load / 100 : null} label={t.gpu} sub={s?.gpu?.temp != null ? `${Math.round(s.gpu.temp)}°` : undefined} tone="var(--ic-game)" />;
     case "disk": {
       const d = mainDrive(ctx);
-      return <Ring value={d ? 1 - d.free / d.total : null} label={d?.name ?? t.widgets.disk} warn={0.9} />;
+      return <Ring value={d ? 1 - d.free / d.total : null} label={t.widgets.disk} sub={d ? `${d.name} ${gb(d.total - d.free)} GB` : undefined} tone="var(--ic-system)" warn={0.9} />;
     }
     case "system":
       return <Ring value={s ? s.cpu : null} label={t.cpu} />;

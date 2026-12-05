@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PressResult } from "./agent";
 import type { Strings } from "./i18n";
 import type { Ask, ChatLine, Item, Usage } from "./types";
-import { Title, type Ctx } from "./widgets";
+import type { Ctx } from "./widgets";
 
 const CHAT_EVERY_MS = 2000;
 const compact = (locale: string, n: number) => n.toLocaleString(locale, { notation: "compact", maximumFractionDigits: 1 });
@@ -36,30 +36,68 @@ function Window({ usage, ctx, now }: { usage: Usage; ctx: Ctx; now: number }) {
 export function ClaudeGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
   const c = ctx.live?.claude;
   const asks = ctx.asks;
-  const { t } = ctx;
+  const { t, locale } = ctx;
+  const b = c?.usage.block;
+  // one card per session, the ones waiting on you first; a narrow widget fits fewer
+  const fit = Math.min(3, Math.max(1, Math.floor((item.w ?? 1) / 2)));
+  const askOf = (id: string) => asks.find((a) => a.sessionId === id);
+  const sessions = [...(c?.sessions ?? [])].sort((x, y) => Number(!!askOf(y.id)) - Number(!!askOf(x.id))).slice(0, fit);
+  const answer = (id: string, behavior: "allow" | "deny") => ctx.send({ type: "claude.answer", id, behavior });
   return (
     <>
-      <Title item={item} />
+      <span className="w-title w-cap">
+        <span>
+          <i className={`ti ti-${item.icon}`} aria-hidden="true" />
+          {item.label}
+          {c && ` · ${c.sessions.length} ${t.sessionsTitle.toLowerCase()}`}
+        </span>
+        {asks.length > 0 ? (
+          <span className="w-live">● {t.waiting}</span>
+        ) : (
+          b && (
+            <span>
+              {compact(locale, b.tokens)} {t.tokens} · {t.resetsAt.toLowerCase()} {time(locale, b.resetAt)}
+            </span>
+          )
+        )}
+      </span>
       {!c ? (
         <span className="w-sub">{t.loading}</span>
+      ) : sessions.length === 0 ? (
+        <span className="w-sub">{t.noSessions}</span>
       ) : (
-        <>
-          {asks.length > 0 && (
-            <span className="cl-waiting">
-              <i className="ti ti-hand-stop" aria-hidden="true" />
-              {t.waiting}
-            </span>
-          )}
-          <Window usage={c.usage} ctx={ctx} now={Date.now()} />
-          <ul className="cl-mini">
-            {c.sessions.slice(0, 3).map((s) => (
-              <li key={s.id}>
-                <span className={`cl-dot ${s.active ? "on" : ""}`} aria-hidden="true" />
-                <b>{s.project}</b> {s.title}
-              </li>
-            ))}
-          </ul>
-        </>
+        <div className="cl-cards" style={{ gridTemplateColumns: `repeat(${fit}, 1fr)` }}>
+          {sessions.map((s) => {
+            const ask = askOf(s.id);
+            return (
+              <div key={s.id} className="cl-card">
+                <h4>
+                  <i className="ti ti-folder" aria-hidden="true" />
+                  {s.project}
+                </h4>
+                <span className={`cl-pill ${ask ? "wait" : s.active ? "work" : "idle"}`}>
+                  <i className={`ti ti-${ask ? "hand-stop" : s.active ? "loader-2" : "player-pause"}`} aria-hidden="true" />
+                  {ask ? t.waiting : s.active ? t.working : t.idle}
+                </span>
+                <p>{s.title}</p>
+                {ask && <code>{ask.questions?.[0]?.question ?? ask.detail}</code>}
+                {s.active && !ask && <span className="cl-shimmer" aria-hidden="true" />}
+                {ask && !ask.questions && (
+                  <div className="cl-acts">
+                    <button className="btn primary" onClick={() => answer(ask.id, "allow")}>
+                      <i className="ti ti-check" aria-hidden="true" />
+                      {t.allow}
+                    </button>
+                    <button className="btn" onClick={() => answer(ask.id, "deny")}>
+                      <i className="ti ti-x" aria-hidden="true" />
+                      {t.deny}
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       )}
     </>
   );

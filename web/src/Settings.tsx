@@ -13,6 +13,16 @@ export function Settings({ t, settings, send }: { t: Strings; settings: PhoneSet
   const lockText = (s: number) => (s === 0 ? t.lockNever : s < 60 ? `${s} s` : `${s / 60} min`);
   return (
     <div className="inspector">
+      <fieldset className="seg themes">
+        <legend>{t.theme}</legend>
+        {Object.entries(t.themeNames).map(([key, name]) => (
+          <label key={key} className={settings.theme === key ? "on" : ""}>
+            <input type="radio" name={`${id}-theme`} checked={settings.theme === key} onChange={() => set({ theme: key })} />
+            <span className="tswatch" data-theme={key} aria-hidden="true" />
+            {name}
+          </label>
+        ))}
+      </fieldset>
       <fieldset className="seg">
         <legend>{t.followApp}</legend>
         {[true, false].map((v) => (

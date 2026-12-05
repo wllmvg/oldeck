@@ -71,31 +71,62 @@ function WifiLine({ ctx }: { ctx: Ctx }) {
 export function NetworkGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
   const n = ctx.live?.network;
   const { t } = ctx;
+  if (!n)
+    return (
+      <>
+        <Title item={item} />
+        <p className="w-sub">{t.loading}</p>
+      </>
+    );
+  const w = n.wifi;
+  const up = n.internet.last !== null;
+  const num = (v: number | null) => (v === null ? "—" : v);
+  // one bar per reply over the last minutes; a lost one is a full red bar
+  const top = Math.max(50, ...n.internet.samples.map((v) => v ?? 0));
   return (
     <>
-      <Title item={item} />
-      {n ? (
-        <div className="nt-glance">
-          <span className="nt-big">
-            <span>
-              <b className={n.internet.last === null ? "bad" : ""}>{ms(n.internet.last)}</b>
-              <small className="w-sub">{t.ntInternet}</small>
-            </span>
-            <span>
-              <b className={n.router.last === null ? "bad" : ""}>{ms(n.router.last)}</b>
-              <small className="w-sub">{t.ntRouter}</small>
-            </span>
-            <span>
-              <b className={n.internet.loss > 0 ? "bad" : ""}>{Math.round(n.internet.loss * 100)}%</b>
-              <small className="w-sub">{t.ntLoss}</small>
-            </span>
+      <span className="w-title w-cap">
+        <span>
+          <i className={`ti ti-${item.icon}`} aria-hidden="true" />
+          {item.label} · {w ? [w.ssid, w.band].filter(Boolean).join(" ") : t.ntCable}
+        </span>
+        <span className={up ? "w-live" : "w-bad"}>● {up ? t.ntOnline : t.ntOffline}</span>
+      </span>
+      <div className="nt-nums">
+        <span>
+          <small>{t.ntInternet}</small>
+          <span className="w-big">
+            {num(n.internet.last)}
+            <small>ms</small>
           </span>
-          <Chart router={n.router} internet={n.internet} />
-          <WifiLine ctx={ctx} />
-        </div>
-      ) : (
-        <p className="w-sub">{t.loading}</p>
-      )}
+        </span>
+        <span>
+          <small>{t.ntJitter}</small>
+          <span className="w-big">
+            {num(n.internet.jitter)}
+            <small>ms</small>
+          </span>
+        </span>
+        <span>
+          <small>{t.ntLoss}</small>
+          <span className={`w-big ${n.internet.loss > 0 ? "w-bad" : ""}`}>
+            {Math.round(n.internet.loss * 100)}
+            <small>%</small>
+          </span>
+        </span>
+        <span>
+          <small>{t.ntRouter}</small>
+          <span className="w-big">
+            {num(n.router.last)}
+            <small>ms</small>
+          </span>
+        </span>
+      </div>
+      <div className="nt-bars" aria-hidden="true">
+        {n.internet.samples.map((v, i) => (
+          <span key={i} className={v === null ? "lost" : ""} style={{ height: v === null ? "100%" : `${Math.max(4, (v / top) * 100)}%` }} />
+        ))}
+      </div>
     </>
   );
 }

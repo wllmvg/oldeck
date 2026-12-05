@@ -152,6 +152,16 @@ bun run claude-hooks:on
 
 Agrega un hook `PermissionRequest` a `~/.claude/settings.json` y guarda antes una copia en `settings.json.oldeck-backup`. Cada pedido aparece en el teléfono durante 90 segundos; si nadie responde, si tocas **Responder en el PC** o si el agente no está corriendo, Claude Code pregunta en el PC como siempre. Para quitarlo: `bun run claude-hooks:off`.
 
+## Respuestas de Alexa en el panel
+
+Si tienes una skill de Alexa propia, lo que responde puede aparecer también en el teléfono, encima de la página abierta. La ventana se queda mientras Alexa espera tu siguiente orden y se quita cuando deja de escuchar; una respuesta final dura más o menos lo que Alexa tarda en decirla. Prepáralo una vez:
+
+```powershell
+bun run voice:setup
+```
+
+Crea `voice.json` en la carpeta de datos con un tema privado de [ntfy.sh](https://ntfy.sh) y una clave, y los muestra en tu terminal. La skill cifra cada respuesta, y un aviso cuando Alexa deja de escuchar, con esa clave (AES-256-GCM) y la publica en ese tema; el agente la escucha, la descifra y la pasa al teléfono. ntfy solo ve datos cifrados y en el PC no se abre ningún puerto. Los mensajes de más de un minuto se descartan. Reinicia oldeck después de crear el archivo. El formato del mensaje está en `src/agent/voice.ts`.
+
 ## Si el teléfono no conecta
 
 | Síntoma | Causa y solución |

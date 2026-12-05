@@ -52,28 +52,60 @@ function friendsNote(ctx: Ctx): string | null {
 
 export function SteamGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
   const s = ctx.live?.steam;
-  const { t } = ctx;
+  const { t, locale } = ctx;
   if (!s) return <p className="center">{ctx.live ? t.stMissing : t.loading}</p>;
   const first = s.downloads[0];
-  const online = s.friends ?? [];
+  // friends in a game first, the way Steam's own list sorts them
+  const online = [...(s.friends ?? [])].sort((a, b) => Number(!!b.game) - Number(!!a.game));
+  const wide = (item.w ?? 1) >= 4;
+  const rows = Math.max(1, (item.h ?? 1) * 2 - 1);
+  const note = friendsNote(ctx);
+  const friends = (
+    <ul className="st-friends">
+      {note && <li className="w-sub">{note}</li>}
+      {online.slice(0, rows).map((f) => (
+        <li key={f.id} className={f.game ? "playing" : ""}>
+          <img src={f.avatar} alt="" width={30} height={30} />
+          <span>
+            <b>{f.name}</b>
+            <small>{f.game || t.stStates[f.state]}</small>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <>
-      <Title item={item} />
-      <div className="st-glance">
-        {first ? (
-          <ul className="st-list">
-            <Download ctx={ctx} d={first} />
-          </ul>
-        ) : (
-          <p className="w-sub">{t.stNoDownloads}</p>
-        )}
-        <span className="st-faces">
-          {online.slice(0, 6).map((f) => (
-            <img key={f.id} src={f.avatar} alt="" className={f.game ? "playing" : ""} width={28} height={28} />
-          ))}
-          <small className="w-sub">{friendsNote(ctx) ?? t.stOnline(online.length, online.filter((f) => f.game).length)}</small>
+      <span className="w-title w-cap">
+        <span>
+          <i className={`ti ti-${item.icon}`} aria-hidden="true" />
+          {item.label}
         </span>
-      </div>
+        <span>{note ? "" : t.stOnline(online.length, online.filter((f) => f.game).length)}</span>
+      </span>
+      {wide ? (
+        <div className="st-two">
+          <div className="st-hero">
+            {first && <img src={first.art} alt="" />}
+            <small>{first ? (first.active ? t.stDownloading : t.stQueued) : s.account}</small>
+            <b>{first ? first.name : t.stNoDownloads}</b>
+            {first && (
+              <>
+                <span className="dk-thick" style={{ "--tone": "#5ba32b" } as React.CSSProperties}>
+                  <span style={{ width: `${pct(first)}%` }} />
+                </span>
+                <small>
+                  {pct(first)}%{first.total > 0 && ` · ${gb(locale, first.done)} / ${gb(locale, first.total)} GB`}
+                  {first.active && ctx.live?.system && ` · ${rate(locale, ctx.live.system.net.down)}`}
+                </small>
+              </>
+            )}
+          </div>
+          {friends}
+        </div>
+      ) : (
+        friends
+      )}
     </>
   );
 }

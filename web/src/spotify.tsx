@@ -153,29 +153,28 @@ export function SpotifyGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
         <p className="w-sub">{ctx.t.spNotConnected}</p>
       </>
     );
+  // the player app's own now-playing face: square cover, big title, the full transport
   return (
     <div className="sp-glance">
-      <span className="cover">
-        {now?.art ? (
-          <img src={now.art} alt="" />
-        ) : (
-          <i className="ti ti-brand-spotify" aria-hidden="true" />
-        )}
-      </span>
+      <span className="cover">{now?.art ? <img src={now.art} alt="" /> : <i className="ti ti-brand-spotify" aria-hidden="true" />}</span>
       <div className="np-info">
-        <Title item={item} />
+        <span className="sp-tag">
+          <i className="ti ti-brand-spotify" aria-hidden="true" />
+          {item.label}
+          {s.user && ` · ${s.user}`}
+        </span>
         <span className="np-title">{now?.name || ctx.t.nothingPlaying}</span>
-        {now && <span className="w-sub np-artist">{now.artists}</span>}
+        {now && <span className="np-artist">{now.artists}</span>}
         {now && (
           <>
-            <span className="sp-bar" aria-hidden="true">
-              <span
-                style={{
-                  width: `${(at / Math.max(1, now.durationMs)) * 100}%`,
-                }}
-              />
+            <span className="sp-prog">
+              <span>{mmss(at)}</span>
+              <span className="sp-bar" aria-hidden="true">
+                <span style={{ width: `${(at / Math.max(1, now.durationMs)) * 100}%` }} />
+              </span>
+              <span>{mmss(now.durationMs)}</span>
             </span>
-            <Controls ctx={ctx} now={now} small />
+            <Controls ctx={ctx} now={now} small={(item.w ?? 1) < 4} />
           </>
         )}
       </div>

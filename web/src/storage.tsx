@@ -72,19 +72,67 @@ function Bin({ ctx }: { ctx: Ctx }) {
   );
 }
 
+const TONES = ["var(--ic-system)", "var(--ic-media)", "var(--ic-home)", "var(--ic-game)"];
+
 export function StorageGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
   const s = ctx.live?.storage;
+  const { t, locale } = ctx;
+  const read = s?.drives.reduce((a, d) => a + Math.max(0, d.read), 0) ?? 0;
+  const write = s?.drives.reduce((a, d) => a + Math.max(0, d.write), 0) ?? 0;
   return (
     <>
-      <Title item={item} />
-      {s ? (
-        <ul className="dk-list">
-          {s.drives.map((d) => (
-            <DriveRow key={d.name} ctx={ctx} d={d} />
-          ))}
-        </ul>
+      <span className="w-title w-cap">
+        <span>
+          <i className={`ti ti-${item.icon}`} aria-hidden="true" />
+          {item.label}
+        </span>
+        {s && (
+          <span>
+            {t.dkDrives(s.drives.length)}
+          </span>
+        )}
+      </span>
+      {!s ? (
+        <p className="w-sub">{t.loading}</p>
       ) : (
-        <p className="w-sub">{ctx.t.loading}</p>
+        <>
+          <ul className="dk-rows">
+            {s.drives.map((d, i) => {
+              const pct = usedPct(d);
+              const name = d.label ? `${d.label} (${d.name})` : d.name;
+              return (
+                <li key={d.name} style={{ "--tone": pct >= 90 ? "var(--err)" : TONES[i % TONES.length] } as React.CSSProperties}>
+                  <span className="dk-row">
+                    <i className={`ti ti-${d.removable ? "device-sd-card" : "database"}`} aria-hidden="true" />
+                    <b>{name}</b>
+                    <span>
+                      {size(locale, d.total - d.free)} / {size(locale, d.total)}
+                    </span>
+                  </span>
+                  <span className="dk-thick" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={name}>
+                    <span style={{ width: `${pct}%` }} />
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {(item.h ?? 1) > 1 && (
+            <span className="dk-chips">
+              <span className="w-chip">
+                <i className="ti ti-arrow-bar-to-down" aria-hidden="true" />
+                {t.dkRead} {rate(locale, read)}
+              </span>
+              <span className="w-chip">
+                <i className="ti ti-arrow-bar-to-up" aria-hidden="true" />
+                {t.dkWrite} {rate(locale, write)}
+              </span>
+              <span className={`w-chip ${s.bin.items ? "bad" : ""}`}>
+                <i className="ti ti-trash" aria-hidden="true" />
+                {t.dkBin} {s.bin.items ? size(locale, s.bin.bytes) : "0"}
+              </span>
+            </span>
+          )}
+        </>
       )}
     </>
   );

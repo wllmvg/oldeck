@@ -6,6 +6,7 @@ import { Inspector } from "./edit/Inspector";
 import { useEditor } from "./edit/useEditor";
 import { Sheet, type SheetContent } from "./PluginView";
 import { LolPopup } from "./lol";
+import { VoicePopup } from "./voice";
 import { fullscreenOnTouch, RotateGate } from "./Orientation";
 import { keepAwake } from "./awake";
 import { Settings } from "./Settings";
@@ -37,7 +38,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
   useEffect(() => {
     loadLayout();
   }, [loadLayout]);
-  const { online, live, settings, asks, discord, send } = useAgent(loadLayout, onUnpaired);
+  const { online, live, settings, asks, discord, send, voice } = useAgent(loadLayout, onUnpaired);
 
   const say = (msg: string, ok = false) => {
     setToast({ msg, ok });
@@ -269,6 +270,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
         </p>
       </nav>
       <LolPopup ctx={ctx} />
+      <VoicePopup voice={voice} t={t} />
       <Sheet
         content={sheet}
         back={t.back}

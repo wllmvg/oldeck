@@ -51,7 +51,7 @@ export function Glance({ item, ctx }: { item: Item; ctx: Ctx }) {
     const m = Mini({ item, ctx });
     if (m) return <div className="mini">{m}</div>;
   }
-  if (item.widget === "clock") return <ClockGlance item={item} locale={ctx.locale} />;
+  if (item.widget === "clock") return <ClockGlance item={item} locale={ctx.locale} place={ctx.live?.weather?.place} />;
   if (item.widget === "system") return <SystemGlance item={item} ctx={ctx} />;
   if (item.widget === "weather") return <WeatherGlance item={item} ctx={ctx} />;
   if (item.widget === "speedtest") return <SpeedGlance item={item} ctx={ctx} />;
@@ -65,42 +65,75 @@ export function Glance({ item, ctx }: { item: Item; ctx: Ctx }) {
   if (item.widget === "spotify") return <SpotifyGlance item={item} ctx={ctx} />;
   if (item.widget === "nowplaying") {
     const m = ctx.live?.media;
+    // the card wears the cover edge to edge, like the player app's own now-playing view
     return (
-      <div className="np">
-        <Cover media={m} />
-        <div className="np-info">
-          <Title item={item} />
-          <span className="np-title">{m?.title || ctx.t.nothingPlaying}</span>
-          {m?.artist && <span className="w-sub np-artist">{m.artist}</span>}
+      <div className="np-card">
+        {m?.art ? <img className="np-bg" src={m.art} alt="" /> : <span className="np-bg np-blank" />}
+        <span className="np-tag">
+          <i className={`ti ti-${/spotify/i.test(m?.app ?? "") ? "brand-spotify" : "music"}`} aria-hidden="true" />
+          {item.label}
+        </span>
+        <div className="np-body">
+          <b className="np-title">{m?.title || ctx.t.nothingPlaying}</b>
+          {m?.artist && <span className="np-artist">{m.artist}</span>}
           <Transport ctx={ctx} small />
         </div>
       </div>
     );
   }
   if (item.widget === "mixer") {
-    const one = appSession(ctx, item);
-    const master = ctx.live?.master;
-    const v = item.app ? one : master && { volume: master.volume, mute: master.mute, pid: "master" as const, name: ctx.t.master };
+    const live = ctx.live;
+    const master = live && { name: ctx.t.master, icon: "volume", tone: "var(--ic-media)", volume: live.master.volume, mute: live.master.mute };
+    const apps = (item.app ? appSessions(ctx, item) : (live?.sessions ?? []).filter((s) => !s.system)).map((s) => ({ name: s.name, ...appLook(s.name), volume: s.volume, mute: s.mute }));
+    const rows = (item.app ? [...apps, master] : [master, ...apps]).filter((r) => !!r).slice(0, (item.h ?? 1) > 1 ? 4 : 2);
     return (
       <>
         <Title item={item} />
-        <span className="mix-row">
-          <span className="w-value">{v ? (v.mute ? "—" : pct(v.volume)) : item.app && ctx.live ? "—" : "…"}</span>
-          {v && <MuteButton ctx={ctx} target={v.pid} mute={v.mute} name={v.name} />}
-        </span>
+        <div className="mx-rows">
+          {!live && <span className="w-sub">…</span>}
+          {rows.map((r, i) => (
+            <div key={i} className="mx-row" style={{ "--tone": r.tone } as React.CSSProperties}>
+              <i className={`ti ti-${r.icon}`} aria-hidden="true" />
+              <span className="mx-name">
+                {r.name}
+                <span className="mx-bar">
+                  <span style={{ width: r.mute ? 0 : pct(r.volume) }} />
+                </span>
+              </span>
+              <b>{r.mute ? "—" : pct(r.volume)}</b>
+            </div>
+          ))}
+        </div>
       </>
     );
   }
   return <Title item={item} />;
 }
 
-function ClockGlance({ item, locale }: { item: Item; locale: string }) {
+/** icon and colour for an app in the volume list, by its process name */
+function appLook(name: string): { icon: string; tone: string } {
+  const n = name.toLowerCase();
+  if (n.includes("spotify")) return { icon: "brand-spotify", tone: "#1ed760" };
+  if (n.includes("discord")) return { icon: "brand-discord", tone: "#8b95ff" };
+  if (n.includes("chrome")) return { icon: "brand-chrome", tone: "var(--ic-system)" };
+  if (n.includes("firefox")) return { icon: "brand-firefox", tone: "var(--ic-ai)" };
+  if (n.includes("edge")) return { icon: "brand-edge", tone: "var(--ic-system)" };
+  if (n.includes("steam")) return { icon: "brand-steam", tone: "var(--ic-game)" };
+  return { icon: "app-window", tone: "var(--accent)" };
+}
+
+function ClockGlance({ item, locale, place }: { item: Item; locale: string; place?: string }) {
   const now = useNow(1000);
+  const time = now.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   return (
     <>
-      <Title item={item} />
-      <span className="w-value">{now.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}</span>
-      <span className="w-sub">{now.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" })}</span>
+      <span className="w-title w-cap">
+        <span>{place ?? item.label}</span>
+        <span>{now.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" })}</span>
+      </span>
+      <span className="flap" role="timer" aria-label={time}>
+        {[...time].map((c, i) => (c === ":" ? <em key={i}>:</em> : <span key={i}>{c}</span>))}
+      </span>
     </>
   );
 }
@@ -202,10 +235,6 @@ const SEND_EVERY_MS = 80;
 /** A volume slider that follows the finger locally and sends at most one change every 80 ms. */
 /** The audio sessions of the app a volume widget is tied to; Windows names them after the process. */
 const appSessions = (ctx: Ctx, item: Item) => (ctx.live?.sessions ?? []).filter((s) => !!item.app && s.name.toLowerCase() === item.app);
-function appSession(ctx: Ctx, item: Item) {
-  const s = appSessions(ctx, item)[0];
-  return s && { volume: s.volume, mute: s.mute, pid: s.pid, name: s.name };
-}
 
 function Volume({ ctx, target, name, volume, mute }: { ctx: Ctx; target: "master" | number; name: string; volume: number; mute: boolean }) {
   const [local, setLocal] = useState<number | null>(null);

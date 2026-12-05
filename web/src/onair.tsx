@@ -40,17 +40,21 @@ function Status({ ctx, big }: { ctx: Ctx; big?: boolean }) {
 }
 
 export function OnAirGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
+  const apps = ctx.live?.onAir.mic ?? [];
+  const on = apps.length > 0;
+  // the studio sign: lit red while any app has the microphone open
   return (
-    <>
-      <span className="onair-top">
-        <Title item={item} />
-        <span className="onair-btns">
-          <MuteButton ctx={ctx} />
-          <MuteButton ctx={ctx} what="deafen" />
-        </span>
+    <div className={`oa-sign ${(item.w ?? 1) < 3 ? "small" : ""}`}>
+      <span className={`oa-light ${on ? "on" : ""}`}>
+        <span className="oa-pulse" aria-hidden="true" />
+        {on ? ctx.t.onAir : ctx.t.offAir}
       </span>
-      <Status ctx={ctx} />
-    </>
+      <span className="w-sub">{on ? apps.join(", ") : `${ctx.t.mic} · ${ctx.t.notInUse}`}</span>
+      <span className="onair-btns">
+        <MuteButton ctx={ctx} />
+        <MuteButton ctx={ctx} what="deafen" />
+      </span>
+    </div>
   );
 }
 

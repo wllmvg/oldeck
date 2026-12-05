@@ -42,6 +42,8 @@ export interface PhoneSettings {
   followApp: boolean;
   /** lock Windows this many seconds after the last phone disconnects; 0 = never */
   lockAfter: number;
+  /** the panel's look, one of THEMES */
+  theme: string;
 }
 export interface Settings extends PhoneSettings {
   port: number;
@@ -50,11 +52,13 @@ export interface Settings extends PhoneSettings {
   weather: Place;
 }
 export const LOCK_CHOICES = [0, 15, 30, 60, 300];
+export const THEMES = ["medianoche", "grafito", "oceano", "bosque", "atardecer", "synthwave", "papel", "artico", "terminal", "carmesi", "oro"];
 
 /** The problem with a phone's settings change, or null. */
 export function phoneSettingsProblem(p: any): string | null {
   if (p?.followApp !== undefined && typeof p.followApp !== "boolean") return "followApp must be true or false";
   if (p?.lockAfter !== undefined && !LOCK_CHOICES.includes(p.lockAfter)) return `lockAfter must be one of ${LOCK_CHOICES.join(", ")}`;
+  if (p?.theme !== undefined && !THEMES.includes(p.theme)) return `theme must be one of ${THEMES.join(", ")}`;
   return null;
 }
 
@@ -71,6 +75,7 @@ export async function loadSettings(): Promise<Settings> {
     weather: { name: "Sogamoso", lat: 5.7143, lon: -72.9339 },
     followApp: true,
     lockAfter: 0,
+    theme: "medianoche",
     ...(await readJson<Partial<Settings>>("settings.json", {})),
   };
   if (!Number.isInteger(s.port) || s.port < 1 || s.port > 65535) throw new Error(`settings.json: invalid port ${s.port}`);

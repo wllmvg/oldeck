@@ -18,6 +18,7 @@ import { defaultLayout, saveLayout, validateLayout, type Action } from "../src/a
 import { addItem, addKey, addTemplatePage, firstFree, minGrid, place, removePage } from "../web/src/edit/ops";
 import { library, templates } from "../web/src/templates";
 import { COOKIE, LOCK_MAX, LOCK_MIN, MAX_TRIES, Pairing, readCookie } from "../src/agent/pairing";
+import { openVoice, sealVoice, VOICE_MAX_AGE_MS } from "../src/agent/voice";
 import { storageFrom, systemFrom, type Live } from "../src/agent/live";
 import { statsFrom, wifiFrom } from "../src/agent/net";
 import { adviceFrom, myChampionFrom, opggRegion, overallFrom, parseOpgg, rivalTagsFrom, rolesFrom } from "../src/agent/opgg";
@@ -178,7 +179,7 @@ describe("server", () => {
   } satisfies Live;
   let discordOpen = true;
   const asks = createAsks(() => {}, "no", 2000);
-  let settings: PhoneSettings = { followApp: true, lockAfter: 0 };
+  let settings: PhoneSettings = { followApp: true, lockAfter: 0, theme: "medianoche" };
   let pairing: Pairing;
   let server: ReturnType<typeof startServer>;
   let base: string;
@@ -253,7 +254,10 @@ describe("server", () => {
     expect(await answer({ type: "spotify", reqId: 16, action: "playUri", uri: "https://evil.example" })).toMatchObject({ ok: false, error: "bad-request" });
     expect(asked).toEqual(["next", [42, { volume: 0.3 }], "speedtest", "discord", "discord:deafen", "discord", { action: "seek", ms: 61_000 }]);
     expect(await answer({ type: "settings", reqId: 11, settings: { lockAfter: 30 } })).toMatchObject({ ok: true });
-    expect(settings).toEqual({ followApp: true, lockAfter: 30 });
+    expect(settings).toEqual({ followApp: true, lockAfter: 30, theme: "medianoche" });
+    expect(await answer({ type: "settings", reqId: 13, settings: { theme: "oro" } })).toMatchObject({ ok: true });
+    expect(settings.theme).toBe("oro");
+    expect(await answer({ type: "settings", reqId: 14, settings: { theme: "neon" } })).toMatchObject({ ok: false, error: "bad-request" });
     expect(await answer({ type: "settings", reqId: 12, settings: { lockAfter: 7 } })).toMatchObject({ ok: false, error: "bad-request" });
     expect((await fetch(`${base}/api/media/art`, { headers: { cookie } })).status).toBe(404);
     ws.close();
@@ -685,4 +689,22 @@ test("lane lists become champion keys per role, by name, skipping off-role picks
   expect(r.jungle).toEqual(["MonkeyKing", "LeeSin"]);
   expect(r.adc).toEqual(["Kaisa"]);
   expect(r.top).toEqual([]);
+});
+
+describe("Alexa answers over ntfy", () => {
+  const key = Buffer.alloc(32, 7);
+  test("opens what the skill sealed", () => {
+    expect(openVoice(sealVoice("Una API conecta dos programas.", key), key)).toEqual({ text: "Una API conecta dos programas.", open: false });
+    expect(openVoice(sealVoice("¿Algo más?", key, Date.now(), true), key)).toEqual({ text: "¿Algo más?", open: true });
+    expect(openVoice(sealVoice("", key), key)).toEqual({ text: "", open: false }); // Alexa stopped listening
+  });
+  test("refuses another key, a changed message and an old one", () => {
+    const msg = sealVoice("hola", key);
+    expect(openVoice(msg, Buffer.alloc(32, 8))).toBeNull();
+    const raw = Buffer.from(msg, "base64");
+    raw[raw.length - 1]! ^= 1;
+    expect(openVoice(raw.toString("base64"), key)).toBeNull();
+    expect(openVoice(sealVoice("hola", key, Date.now() - VOICE_MAX_AGE_MS - 1000), key)).toBeNull();
+    expect(openVoice("not base64 at all", key)).toBeNull();
+  });
 });

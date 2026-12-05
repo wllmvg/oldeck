@@ -21,6 +21,63 @@ function useCatalog() {
 const champIcon = (v: string, key: string) => `https://ddragon.leagueoflegends.com/cdn/${v}/img/champion/${key}.png`;
 const itemIcon = (v: string, id: number) => `https://ddragon.leagueoflegends.com/cdn/${v}/img/item/${id}.png`;
 
+// rune name → icon, from Riot's own lists in both languages OP.GG may answer in; one fetch per page load
+let runeIcons: Promise<Map<string, string>> | null = null;
+function useRuneIcons(v: string) {
+  const [m, setM] = useState<Map<string, string> | null>(null);
+  useEffect(() => {
+    runeIcons ??= Promise.all(
+      ["es_ES", "en_US"].map((l) =>
+        fetch(`https://ddragon.leagueoflegends.com/cdn/${v}/data/${l}/runesReforged.json`)
+          .then((r) => (r.ok ? r.json() : []))
+          .catch(() => []),
+      ),
+    ).then((langs) => {
+      const map = new Map<string, string>();
+      const add = (x: { name: string; icon: string }) => map.set(x.name.toLowerCase(), `https://ddragon.leagueoflegends.com/cdn/img/${x.icon}`);
+      for (const trees of langs) for (const tree of trees) (add(tree), tree.slots.forEach((s: { runes: { name: string; icon: string }[] }) => s.runes.forEach(add)));
+      return map;
+    });
+    runeIcons.then(setM);
+  }, [v]);
+  return m;
+}
+
+// summoner spell number (4 = Flash) → its icon, from Riot's list; one fetch per page load
+let spellIcons: Promise<Map<number, string>> | null = null;
+function useSpellIcons(v: string) {
+  const [m, setM] = useState<Map<number, string> | null>(null);
+  useEffect(() => {
+    spellIcons ??= fetch(`https://ddragon.leagueoflegends.com/cdn/${v}/data/en_US/summoner.json`)
+      .then((r) => (r.ok ? r.json() : { data: {} }))
+      .catch(() => ({ data: {} }))
+      .then((j) => new Map(Object.values<{ id: string; key: string }>(j.data ?? {}).map((s) => [Number(s.key), `https://ddragon.leagueoflegends.com/cdn/${v}/img/spell/${s.id}.png`])));
+    spellIcons.then(setM);
+  }, [v]);
+  return m;
+}
+
+function RuneRow({ icons, tree, runes }: { icons: Map<string, string> | null; tree: string; runes: string[] }) {
+  const img = (n: string, size: number) => {
+    const src = icons?.get(n.toLowerCase());
+    return src ? <img src={src} alt="" width={size} height={size} /> : null;
+  };
+  return (
+    <p className="lol-runes">
+      <b>
+        {img(tree, 18)}
+        {tree}
+      </b>
+      {runes.map((r) => (
+        <span key={r} title={r}>
+          {img(r, 18)}
+          {r}
+        </span>
+      ))}
+    </p>
+  );
+}
+
 function Champ({ v, k, size = 40, name }: { v: string | undefined; k: string; size?: number; name?: string }) {
   if (!k || !v) return <span className="lol-champ empty" style={{ width: size, height: size }} aria-hidden="true" />;
   return <img className="lol-champ" src={champIcon(v, k)} alt={name ?? k} width={size} height={size} />;
@@ -173,57 +230,76 @@ function Picker({ ctx, cat, only, role, onPick, onClose }: { ctx: Ctx; cat: Cata
   );
 }
 
+/** Item icons; a tap shows the item's name beside them (a phone has no hover for a tooltip). */
 function Things({ v, items }: { v: string; items: { id: number; name: string }[] }) {
+  const [on, setOn] = useState<number | null>(null);
   return (
     <span className="lol-items">
       {items.map((it, i) => (
-        <img key={i} src={itemIcon(v, it.id)} alt={it.name} title={it.name} width={32} height={32} />
+        <button key={i} className={on === i ? "on" : ""} aria-pressed={on === i} aria-label={it.name} onClick={() => setOn(on === i ? null : i)}>
+          <img src={itemIcon(v, it.id)} alt="" width={32} height={32} />
+        </button>
       ))}
+      {on !== null && items[on] && (
+        <small className="lol-item-name" aria-live="polite">
+          {items[on].name}
+        </small>
+      )}
     </span>
   );
 }
 
 function BuildView({ ctx, b, v, name }: { ctx: Ctx; b: LolBuild; v: string; name: (k: string) => string }) {
   const { t } = ctx;
+  const runes = useRuneIcons(v);
+  const spells = useSpellIcons(v);
+  // the panel's tiles: the numbers first, then what to buy and how to level
   return (
-    <div className="lol-build">
-      <p className="w-sub">
-        {b.winRate !== null && `${Math.round(b.winRate * 1000) / 10}% ${t.lolWins} · `}
-        {b.games.toLocaleString(ctx.locale)} {t.lolGames}
-        {b.laneAdvantage && ` · ${t.lolAdvantage(name(b.laneAdvantage) || b.laneAdvantage)}`}
-      </p>
+    <div className="lol-build lol-tiles">
+      <span className="lol-obj">
+        <small>{t.lolWinRate}</small>
+        <b>{b.winRate !== null ? `${(Math.round(b.winRate * 1000) / 10).toLocaleString(ctx.locale)}%` : "—"}</b>
+      </span>
+      <span className="lol-obj">
+        <small>{t.lolGames}</small>
+        <b>{b.games.toLocaleString(ctx.locale)}</b>
+      </span>
+      <span className="lol-obj">
+        <small>{t.lolLane}</small>
+        <b className="lol-obj-text">{b.laneAdvantage ? name(b.laneAdvantage) || b.laneAdvantage : "—"}</b>
+      </span>
+      <span className="lol-obj">
+        <small>{t.lolSpells}</small>
+        <b className="lol-obj-text lol-spells">
+          {b.spells.map((s) => (
+            <span key={s.id}>
+              {spells?.get(s.id) && <img src={spells.get(s.id)} alt="" width={20} height={20} />}
+              {s.name}
+            </span>
+          ))}
+        </b>
+      </span>
       {b.runes && (
-        <section>
+        <section className="lol-tile wide">
           <h4>{t.lolRunes}</h4>
-          <p>
-            <b>{b.runes.primary}:</b> {b.runes.primaryRunes.join(", ")}
-            <br />
-            <b>{b.runes.secondary}:</b> {b.runes.secondaryRunes.join(", ")}
-          </p>
+          <RuneRow icons={runes} tree={b.runes.primary} runes={b.runes.primaryRunes} />
+          <RuneRow icons={runes} tree={b.runes.secondary} runes={b.runes.secondaryRunes} />
         </section>
       )}
-      <section className="lol-row">
-        <div>
-          <h4>{t.lolSpells}</h4>
-          <p>{b.spells.map((s) => s.name).join(" + ")}</p>
-        </div>
-        <div>
-          <h4>{t.lolStart}</h4>
-          <Things v={v} items={b.starter} />
-        </div>
+      <section className="lol-tile">
+        <h4>{t.lolStart}</h4>
+        <Things v={v} items={b.starter} />
       </section>
-      <section className="lol-row">
-        <div>
-          <h4>{t.lolCore}</h4>
-          <Things v={v} items={b.core} />
-        </div>
-        <div>
-          <h4>{t.lolBoots}</h4>
-          <Things v={v} items={b.boots} />
-        </div>
+      <section className="lol-tile">
+        <h4>{t.lolBoots}</h4>
+        <Things v={v} items={b.boots} />
+      </section>
+      <section className="lol-tile wide">
+        <h4>{t.lolCore}</h4>
+        <Things v={v} items={b.core} />
       </section>
       {b.skills.length > 0 && (
-        <section>
+        <section className="lol-tile wide">
           <h4>{t.lolSkills}</h4>
           <span className="lol-skills">
             {b.skills.map((s, i) => (
@@ -239,13 +315,16 @@ function BuildView({ ctx, b, v, name }: { ctx: Ctx; b: LolBuild; v: string; name
 }
 
 /** Riot's tips for the matchup and your champion, and who it struggles against. */
-function TipsView({ ctx, b, name }: { ctx: Ctx; b: LolBuild; name: (k: string) => string }) {
+function TipsView({ ctx, b, v, name, keyOf }: { ctx: Ctx; b: LolBuild; v: string | undefined; name: (k: string) => string; keyOf: (n: string) => string }) {
   const { t } = ctx;
   return (
     <div className="lol-build lol-advice">
       {(b.tip || b.enemyTips.length > 0) && (
-        <section>
-          <h4>{t.lolVs(name(b.opponent ?? ""))}</h4>
+        <section className="lol-card err">
+          <h4>
+            <i className="ti ti-swords" aria-hidden="true" />
+            {t.lolVs(name(b.opponent ?? ""))}
+          </h4>
           <ul className="lol-tips">
             {b.tip && <li lang="en">{b.tip}</li>}
             {b.enemyTips.slice(0, b.tip ? 1 : 2).map((x, i) => (
@@ -255,8 +334,11 @@ function TipsView({ ctx, b, name }: { ctx: Ctx; b: LolBuild; name: (k: string) =
         </section>
       )}
       {b.allyTips.length > 0 && (
-        <section>
-          <h4>{t.lolPlaying(name(b.champion))}</h4>
+        <section className="lol-card ok">
+          <h4>
+            <i className="ti ti-user" aria-hidden="true" />
+            {t.lolPlaying(name(b.champion))}
+          </h4>
           <ul className="lol-tips">
             {b.allyTips.slice(0, 2).map((x, i) => (
               <li key={i}>{x}</li>
@@ -265,9 +347,20 @@ function TipsView({ ctx, b, name }: { ctx: Ctx; b: LolBuild; name: (k: string) =
         </section>
       )}
       {b.counters.length > 0 && (
-        <section>
-          <h4>{t.lolCounters}</h4>
-          <p>{b.counters.map((c) => `${name(c.name) || c.name} (${Math.round(c.winRate * 100)}%)`).join(", ")}</p>
+        <section className="lol-card warn">
+          <h4>
+            <i className="ti ti-alert-triangle" aria-hidden="true" />
+            {t.lolCounters}
+          </h4>
+          <ul className="lol-counters">
+            {b.counters.slice(0, 5).map((c) => (
+              <li key={c.name}>
+                <Champ v={v} k={keyOf(c.name)} size={28} name={c.name} />
+                <span>{c.name}</span>
+                <b>{Math.round(c.winRate * 100)}%</b>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
       <p className="w-sub lol-source">{t.lolSource}</p>
@@ -356,6 +449,7 @@ export function LolFull({ ctx }: { ctx: Ctx }) {
     return () => void (live = false);
   }, [want]);
   const name = (k: string) => cat?.champions.find((x) => x.key === k)?.name ?? k;
+  const keyOf = (n: string) => cat?.champions.find((x) => x.name.toLowerCase() === n.toLowerCase() || x.key.toLowerCase() === n.toLowerCase())?.key ?? "";
   const v = cat?.version;
 
   const matchEnemies = (s?.game?.enemies ?? s?.select?.enemies ?? []).map((x) => x.key).filter(Boolean);
@@ -419,22 +513,100 @@ export function LolFull({ ctx }: { ctx: Ctx }) {
         {!c && <p className="w-sub">{t.lolPickFirst}</p>}
         {c && build?.for === want && !build.b && !build.error && <p className="w-sub">{t.loading}</p>}
         {build?.for === want && build.error && <p className="err">{t.lolNoData}</p>}
-        {build?.for === want && build.b && v && (shown === "build" ? <BuildView ctx={ctx} b={build.b} v={v} name={name} /> : <TipsView ctx={ctx} b={build.b} name={name} />)}
+        {build?.for === want && build.b && v && (shown === "build" ? <BuildView ctx={ctx} b={build.b} v={v} name={name} /> : <TipsView ctx={ctx} b={build.b} v={v} name={name} keyOf={keyOf} />)}
       </div>
     ) : null;
   if (s?.game) {
     const g = s.game;
     const foe = g.enemies.find((x) => x.key === r);
     const alerts = alertsFrom(g, foe, flashAt);
+    const me = g.allies.find((x) => x.me);
+    const sum = (ps: LolPlayer[], f: (p: LolPlayer) => number) => ps.reduce((a, x) => a + f(x), 0);
+    const goldDiff = sum(g.allies, (x) => x.itemGold) - sum(g.enemies, (x) => x.itemGold);
+    const k = (n: number) => n.toLocaleString(ctx.locale, { notation: "compact", maximumFractionDigits: 1 });
     return (
       <div className="lol-game">
-        <header className="lol-head">
-          <GameLine ctx={ctx} me={g.allies.find((x) => x.me)} v={v} />
-          <Timers ctx={ctx} />
+        <header className="w-title w-cap lol-cap">
+          <span>
+            <i className="ti ti-sword" aria-hidden="true" />
+            {t.lolMatch} · {mmss(g.time)}
+            <span className={goldDiff >= 0 ? "w-live" : "w-bad"}>
+              {" "}
+              · {goldDiff >= 0 ? "+" : "−"}
+              {k(Math.abs(goldDiff))} {t.lolItemGold.toLowerCase()}
+            </span>
+          </span>
           {tabs}
         </header>
         {shown === "now" ? (
-          <div className="lol-coach lol-pane" key="now">
+          <div className="lol-grid3 lol-pane" key="now">
+            <section className="lol-me">
+              {me && (
+                <span className="lol-champ-row">
+                  <Champ v={v} k={me.key} size={74} name={name(me.key)} />
+                  <span>
+                    <b>{name(me.key)}</b>
+                    <small className="w-sub">
+                      {me.position ? t.lolPositions[me.position] : t.lolNoRole} · {t.lolLevel(me.level)}
+                    </small>
+                    <span className="lol-kda-big">
+                      {me.kills} / {me.deaths} / {me.assists}
+                    </span>
+                  </span>
+                </span>
+              )}
+              {me && (
+                <span className="lol-stats">
+                  <span>
+                    <small>{t.lolMinions}</small>
+                    <b>{me.cs}</b>
+                  </span>
+                  <span>
+                    <small>{t.lolGold}</small>
+                    <b>{k(g.gold)}</b>
+                  </span>
+                  <span>
+                    <small>{t.lolCsMin}</small>
+                    <b>{g.time > 60 ? (me.cs / (g.time / 60)).toFixed(1) : "0"}</b>
+                  </span>
+                </span>
+              )}
+            </section>
+            <section className="lol-objs">
+              <span className="lol-obj">
+                <small>
+                  <i className="ti ti-flame" aria-hidden="true" />
+                  {t.lolObj.dragon}
+                </small>
+                <b>{g.dragon !== null ? mmss(g.dragon) : "—"}</b>
+              </span>
+              <span className="lol-obj">
+                <small>
+                  <i className="ti ti-skull" aria-hidden="true" />
+                  {t.lolObj.baron}
+                </small>
+                <b>{g.baron !== null ? mmss(g.baron) : "—"}</b>
+              </span>
+              <span className="lol-obj">
+                <small>
+                  <i className="ti ti-swords" aria-hidden="true" />
+                  {t.lolKills}
+                </small>
+                <b>
+                  {sum(g.allies, (x) => x.kills)} – {sum(g.enemies, (x) => x.kills)}
+                </b>
+              </span>
+              <span className="lol-obj">
+                <small>
+                  <i className="ti ti-coins" aria-hidden="true" />
+                  {t.lolItemGold}
+                </small>
+                <b className={goldDiff >= 0 ? "w-live" : "w-bad"}>
+                  {goldDiff >= 0 ? "+" : "−"}
+                  {k(Math.abs(goldDiff))}
+                </b>
+              </span>
+            </section>
             <section className="lol-now">
               {alerts.length === 0 && <p className="w-sub">{t.lolNowEmpty}</p>}
               {/* the three most urgent fit without scrolling; the list is already ordered */}

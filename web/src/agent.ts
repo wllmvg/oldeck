@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Ask, DiscordState, LiveState, PhoneSettings } from "./types";
 
+/** text "" = Alexa stopped listening; open = still waiting for the next command */
+export type Voice = { id: number; text: string; open: boolean };
 export type PressResult = { ok: boolean; error?: string };
 const TIMEOUT_MS = 6000;
 let lastReqId = 0;
@@ -13,6 +15,8 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
   const [asks, setAsks] = useState<Ask[]>([]);
   // undefined until the agent says; null when Discord is not set up on the PC
   const [discord, setDiscord] = useState<DiscordState | null | undefined>(undefined);
+  // Alexa's latest answer; the id tells a repeated sentence apart from the same one still on screen
+  const [voice, setVoice] = useState<Voice | null>(null);
   const ws = useRef<WebSocket | null>(null);
   const pending = useRef(new Map<number, (r: PressResult) => void>());
   const cb = useRef({ onLayout, onUnpaired });
@@ -38,6 +42,7 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
         else if (msg.type === "settings") setSettings(msg.settings);
         else if (msg.type === "asks") setAsks(msg.asks);
         else if (msg.type === "discord") setDiscord(msg.discord);
+        else if (msg.type === "voice") setVoice({ id: Date.now(), text: String(msg.text ?? ""), open: !!msg.open });
         else if (msg.type === "layout") cb.current.onLayout();
       };
       s.onclose = async () => {
@@ -78,5 +83,12 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
       s.send(JSON.stringify({ ...msg, reqId }));
     });
 
-  return { online, live, settings, asks, discord, send };
+  // the theme lives on <html> so sheets and overlays outside the deck wear it too
+  useEffect(() => {
+    if (!settings?.theme) return;
+    document.documentElement.dataset.theme = settings.theme;
+    localStorage.setItem("oldeck-theme", settings.theme); // main.tsx paints with it before the agent answers
+  }, [settings?.theme]);
+
+  return { online, live, settings, asks, discord, send, voice };
 }

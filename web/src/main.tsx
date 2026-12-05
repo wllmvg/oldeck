@@ -9,6 +9,10 @@ import { strings } from "./i18n";
 import { Pair } from "./Pair";
 import type { Me } from "./types";
 
+// the last theme the agent sent, so a reload does not flash the default one first
+const savedTheme = localStorage.getItem("oldeck-theme");
+if (savedTheme) document.documentElement.dataset.theme = savedTheme;
+
 function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [netError, setNetError] = useState(false);

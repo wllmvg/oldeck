@@ -118,6 +118,8 @@ export interface Live extends Input {
 }
 
 const POLL_MS = 1500;
+/** polls (~6 s) that re-read the cover after a song change */
+const ART_CHECKS = 4;
 const round = (v: number, places = 2) => Math.round(v * 10 ** places) / 10 ** places;
 /** "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify" → "Spotify", "chrome.exe" → "chrome" */
 export const appName = (id: string) => (id.split("!").pop() ?? id).replace(/\.exe$/i, "");
@@ -156,6 +158,8 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify, st
   let current: LiveState | null = null;
   let art: { type: string; bytes: Uint8Array<ArrayBuffer> } | null = null;
   let artFor = "";
+  let artData = "";
+  let artChecks = 0;
   let artVersion = 0;
   let running: Promise<void> | null = null;
   let lastError = "";
@@ -215,12 +219,18 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify, st
     if (trackKey !== artFor) {
       artFor = trackKey;
       art = null;
-      if (m?.hasArt) {
-        const a = await helper.call<{ type: string; data: string } | null>("art").catch(() => null);
-        if (a?.data) {
-          art = { type: a.type, bytes: Buffer.from(a.data, "base64") };
-          artVersion++;
-        }
+      artData = "";
+      artChecks = ART_CHECKS;
+    }
+    // Spotify gives Windows the new title first and the cover a moment later, at first often the last song's:
+    // read it again for a few polls after each change, and publish it whenever the picture differs
+    if (artChecks > 0) {
+      artChecks--;
+      const a = m?.hasArt ? await helper.call<{ type: string; data: string } | null>("art").catch(() => null) : null;
+      if (a?.data && a.data !== artData) {
+        artData = a.data;
+        art = { type: a.type, bytes: Buffer.from(a.data, "base64") };
+        artVersion++;
       }
     }
     const system = Array.isArray(raw.sys) ? { ...systemFrom(prevSys, raw.sys), ...temps } : null;

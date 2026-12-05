@@ -291,7 +291,7 @@ export function startServer(o: AgentOptions) {
           case "claude.answer":
             return o.claude?.asks.answer(msg.id, msg) ? reply(true) : reply(false, "gone");
           case "settings": {
-            const patch = { followApp: msg.settings?.followApp, lockAfter: msg.settings?.lockAfter };
+            const patch = { followApp: msg.settings?.followApp, lockAfter: msg.settings?.lockAfter, theme: msg.settings?.theme };
             if (phoneSettingsProblem(patch)) return reply(false, "bad-request");
             return attempt(() => o.setSettings(JSON.parse(JSON.stringify(patch))));
           }

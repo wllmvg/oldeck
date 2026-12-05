@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Strings } from "./i18n";
 import type { Item, LiveState } from "./types";
 import type { Ctx } from "./widgets";
+import { Ring } from "./mini";
 
 type System = NonNullable<LiveState["system"]>;
 type Weather = NonNullable<LiveState["weather"]>;
@@ -63,33 +64,69 @@ function Meter({ label, value, text }: { label: string; value: number; text: str
 export function SystemGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
   const s = ctx.live?.system;
   const { t, locale } = ctx;
+  const cpu = useHistory(s?.cpu);
+  if (!s)
+    return (
+      <>
+        <Title item={item} />
+        <span className="w-sub">{t.loading}</span>
+      </>
+    );
+  const temp = pcTemp(s);
+  // the panel's four numbers: the load of each part and the hottest reading
+  const parts: { label: string; value: number; tone: string; text?: string; warn?: number }[] = [
+    { label: t.cpu, value: s.cpu, tone: "var(--ic-media)" },
+    ...(s.gpu ? [{ label: t.gpu, value: s.gpu.load / 100, tone: "var(--ic-game)" }] : []),
+    { label: t.ram, value: s.ram.used / s.ram.total, tone: "var(--ic-ai)" },
+    ...(temp !== null ? [{ label: t.temp, value: temp / 100, text: `${num(locale, temp)}°`, tone: "var(--ic-system)", warn: 0.8 }] : []),
+  ];
+  const head = (right?: React.ReactNode) => (
+    <span className="w-title w-cap">
+      <span>
+        <i className={`ti ti-${item.icon}`} aria-hidden="true" />
+        {item.label}
+      </span>
+      {right}
+    </span>
+  );
+  if ((item.w ?? 1) >= 4)
+    return (
+      <>
+        {head(
+          <span>
+            {t.uptime} {uptime(s.uptime)}
+          </span>,
+        )}
+        <div className="sys-rings">
+          {parts.map((p) => (
+            <div key={p.label} className="sys-ring">
+              <Ring value={p.value} label={p.label} text={p.text} tone={p.tone} warn={p.warn} />
+            </div>
+          ))}
+        </div>
+        <span className="w-title w-cap">
+          <span>{t.cpu} · 1 min</span>
+          <span>
+            ↓ {rate(locale, s.net.down)} · ↑ {rate(locale, s.net.up)}
+          </span>
+        </span>
+        <Spark values={cpu} label={`${t.cpu} ${pct(s.cpu)}`} />
+      </>
+    );
   return (
     <>
-      <Title item={item} />
-      {s ? (
-        <div className="sys-glance">
-          <span className="sys-big">
-            <span>
-              <span className="w-value">{pct(s.cpu)}</span>
-              <small>{t.cpu}</small>
+      {head()}
+      <div className="sys-minis">
+        {parts.map((p) => (
+          <div key={p.label} style={{ "--tone": p.tone } as React.CSSProperties}>
+            {p.label}
+            <b>{p.text ?? pct(p.value)}</b>
+            <span className="mx-bar">
+              <span style={{ width: pct(Math.min(1, p.value)) }} />
             </span>
-            {pcTemp(s) !== null && (
-              <span>
-                <span className="w-value">{num(locale, pcTemp(s)!)}°</span>
-                <small>{s.cpuTemp !== null ? t.cpu : t.gpu}</small>
-              </span>
-            )}
-          </span>
-          <Meter label={t.ram} value={s.ram.used / s.ram.total} text={`${gb(locale, s.ram.used)} GB`} />
-          {s.gpu && <Meter label={t.gpu} value={s.gpu.load / 100} text={`${s.gpu.load}%`} />}
-          <span className="w-sub net">
-            <i className="ti ti-arrow-down" aria-label={t.download} /> {rate(locale, s.net.down)}
-            <i className="ti ti-arrow-up" aria-label={t.upload} /> {rate(locale, s.net.up)}
-          </span>
-        </div>
-      ) : (
-        <span className="w-sub">{t.loading}</span>
-      )}
+          </div>
+        ))}
+      </div>
     </>
   );
 }
@@ -180,17 +217,40 @@ export function WeatherGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
   const k = sky(w.code, w.day);
   return (
     <>
-      <span className="w-title">
-        <i className="ti ti-map-pin" aria-hidden="true" />
-        {w.place}
+      <span className="w-title w-cap">
+        <span>
+          <i className="ti ti-map-pin" aria-hidden="true" />
+          {w.place}
+        </span>
       </span>
       <span className="wx-now">
         <i className={`ti ti-${k.icon}`} aria-hidden="true" />
-        <span className="w-value">{num(locale, w.temp)}°</span>
+        <span>
+          <span className="w-big">{num(locale, w.temp)}°</span>
+          <span className="w-sub">
+            {t.weatherCodes[k.key]} · {num(locale, w.max)}° / {num(locale, w.min)}°
+          </span>
+        </span>
       </span>
-      <span className="w-sub">
-        {t.weatherCodes[k.key]} · {num(locale, w.min)}° / {num(locale, w.max)}°
-      </span>
+      {(item.h ?? 1) > 1 && (
+        <span className="wx-row">
+          <span>
+            {t.feels}
+            <i className="ti ti-temperature" aria-hidden="true" />
+            <b>{num(locale, w.feels)}°</b>
+          </span>
+          <span>
+            {t.humidity}
+            <i className="ti ti-droplet" aria-hidden="true" />
+            <b>{w.humidity}%</b>
+          </span>
+          <span>
+            {t.wind}
+            <i className="ti ti-wind" aria-hidden="true" />
+            <b>{num(locale, w.wind)}</b>
+          </span>
+        </span>
+      )}
     </>
   );
 }
@@ -284,28 +344,101 @@ function Status({ s, t }: { s: Speed; t: Strings }) {
   return null;
 }
 
+/** "hace 5 min" */
+function ago(locale: string, at: number) {
+  const m = Math.round((Date.now() - at) / 60_000);
+  const f = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  return m < 60 ? f.format(-m, "minute") : m < 1440 ? f.format(-Math.round(m / 60), "hour") : f.format(-Math.round(m / 1440), "day");
+}
+// shortcut: the dial tops out at a fixed 300 Mbps, make it follow the plan's speed if faster lines look pinned
+const DIAL_MAX = 300e6;
+
 export function SpeedGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
   const s = ctx.live?.speed ?? { phase: "idle" as const };
   const { t, locale } = ctx;
   const busy = running(s);
+  const val = (v: number | undefined, f: (v: number) => string) => (v !== undefined ? f(v) : busy ? "…" : "—");
+  const run = (
+    <button className={(item.h ?? 1) > 1 ? "btn primary sp-run" : "ctl sp-run"} aria-label={t.runTest} disabled={busy} onClick={() => ctx.send({ type: "speedtest" })}>
+      <i className={`ti ti-${busy ? "loader-2 spin" : "refresh"}`} aria-hidden="true" />
+      {(item.h ?? 1) > 1 && t.runTest}
+    </button>
+  );
+  const status = busy || s.phase === "error" ? <Status s={s} t={t} /> : s.at ? ago(locale, s.at) : t.neverTested;
+  const head = (
+    <span className="w-title w-cap">
+      <span>
+        <i className={`ti ti-${item.icon}`} aria-hidden="true" />
+        {item.label}
+      </span>
+      <span aria-live="polite">{status}</span>
+    </span>
+  );
+  if ((item.h ?? 1) > 1) {
+    const v = Math.min(1, (s.down ?? 0) / DIAL_MAX);
+    return (
+      <>
+        {head}
+        <div className="sp-semi">
+          <svg viewBox="0 0 120 66" aria-hidden="true">
+            <path d="M 10 60 A 50 50 0 0 1 110 60" pathLength={1} className="sp-track" />
+            {v > 0 && <path d="M 10 60 A 50 50 0 0 1 110 60" pathLength={1} className="sp-fill" style={{ strokeDasharray: `${v} 1` }} />}
+          </svg>
+          <span className="sp-in">
+            <span className="w-big">
+              {val(s.down, (x) => mbps(locale, x))}
+              <small>Mbps</small>
+            </span>
+            <span className="w-sub">{t.download}</span>
+          </span>
+        </div>
+        <div className="sp-stats">
+          <span>
+            <small>
+              <i className="ti ti-arrow-up" aria-hidden="true" />
+              {t.upload}
+            </small>
+            <b>{val(s.up, (x) => mbps(locale, x))}</b>
+          </span>
+          <span>
+            <small>
+              <i className="ti ti-activity" aria-hidden="true" />
+              {t.ping}
+            </small>
+            <b>{val(s.ping, (x) => num(locale, x))}</b>
+          </span>
+          {run}
+        </div>
+      </>
+    );
+  }
   return (
     <>
-      <Title item={item} />
-      {s.down !== undefined || busy ? (
-        <span className="speed-line">
-          <b>{s.down !== undefined ? mbps(locale, s.down) : "…"}</b> / {s.up !== undefined ? mbps(locale, s.up) : "…"} Mbps
+      {head}
+      <div className="sp-stats">
+        <span>
+          <small>
+            <i className="ti ti-arrow-down" aria-hidden="true" />
+            Mbps
+          </small>
+          <b>{val(s.down, (x) => mbps(locale, x))}</b>
         </span>
-      ) : (
-        <span className="w-sub">{s.phase === "error" ? t.testFailed : t.neverTested}</span>
-      )}
-      <span className="speed-foot">
-        <span className="w-sub" aria-live="polite">
-          <Status s={s} t={t} />
+        <span>
+          <small>
+            <i className="ti ti-arrow-up" aria-hidden="true" />
+            Mbps
+          </small>
+          <b>{val(s.up, (x) => mbps(locale, x))}</b>
         </span>
-        <button className="ctl" aria-label={t.runTest} disabled={busy} onClick={() => ctx.send({ type: "speedtest" })}>
-          <i className={`ti ti-${busy ? "loader-2 spin" : "player-play"}`} aria-hidden="true" />
-        </button>
-      </span>
+        <span>
+          <small>
+            <i className="ti ti-activity" aria-hidden="true" />
+            ms
+          </small>
+          <b>{val(s.ping, (x) => num(locale, x))}</b>
+        </span>
+        {run}
+      </div>
     </>
   );
 }

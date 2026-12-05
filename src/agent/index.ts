@@ -21,6 +21,7 @@ import { dataDir, loadSettings, savePhoneSettings, type PhoneSettings } from "./
 import { loadLayout, saveLayout, type Layout } from "./layout";
 import { Pairing } from "./pairing";
 import { phoneUrl, startServer } from "./server";
+import { listenVoice, loadVoice, voiceSetup } from "./voice";
 
 const arg = process.argv[2];
 if (arg === "--autostart-on" || arg === "--autostart-off") {
@@ -35,8 +36,15 @@ if (arg === "--claude-hooks-on" || arg === "--claude-hooks-off") {
   process.exit(0);
 }
 
+if (arg === "--voice-setup") {
+  const v = await voiceSetup();
+  // printed only here, in the user's own terminal: these two go into the skill's code, nowhere else
+  console.log(`Paste these two into the Alexa skill (OLDECK_TOPIC and OLDECK_KEY), then restart oldeck:\n  OLDECK_TOPIC = '${v.topic}'\n  OLDECK_KEY   = '${v.key}'\nThey are saved in ${join(dataDir(), "voice.json")}.`);
+  process.exit(0);
+}
+
 const settings = await loadSettings();
-let phoneSettings: PhoneSettings = { followApp: settings.followApp, lockAfter: settings.lockAfter };
+let phoneSettings: PhoneSettings = { followApp: settings.followApp, lockAfter: settings.lockAfter, theme: settings.theme };
 const spanish = settings.lang === "es" || (settings.lang === "auto" && Intl.DateTimeFormat().resolvedOptions().locale.startsWith("es"));
 const report = (errors: string[]) => console.error(`layout.json has problems, serving the default layout instead:\n  ${errors.join("\n  ")}`);
 
@@ -147,3 +155,10 @@ watch(dataDir(), (_e, file) => {
 const url = phoneUrl(settings.port);
 console.log(`\noldeck is running.\n  Phone:   ${url}\n  PIN:     ${pairing.pin}\n  QR page: http://localhost:${settings.port}/pair\n  Editor:  http://localhost:${settings.port}/edit\n  Data:    ${dataDir()}\n`);
 console.log(await QRCode.toString(`${url}/?pin=${pairing.pin}`, { type: "terminal", small: true }));
+
+// Alexa's answers pop up on the phones; set up once with `bun run voice:setup`
+const voice = await loadVoice().catch((e) => (console.error(e.message), null));
+if (voice) {
+  listenVoice(voice, (v) => server.publish("all", JSON.stringify({ type: "voice", ...v })));
+  console.log("Listening for Alexa's answers.");
+}

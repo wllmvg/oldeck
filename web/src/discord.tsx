@@ -51,29 +51,34 @@ const Avatar = ({ m, size }: { m: DiscordMember; size: number }) => (
 export function DiscordGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
   const d = ctx.discord;
   const empty = Empty({ ctx, d });
+  const fit = Math.max(2, (item.w ?? 1) - 1);
   return (
     <>
-      <span className="onair-top">
-        <Title item={item} />
+      <span className="w-title w-cap">
+        <span>
+          <i className="ti ti-brand-discord" aria-hidden="true" />
+          {d?.channel ? d.channel.name : item.label}
+        </span>
+        {d?.channel?.guild && <span className="w-live">● {d.channel.guild}</span>}
+      </span>
+      {empty ? (
+        <div className="dc-empty">{empty}</div>
+      ) : (
+        <ul className="dc-members" aria-label={ctx.t.dcInCall} style={{ gridTemplateColumns: `repeat(${Math.min(fit, d!.members.length)}, 1fr)` }}>
+          {d!.members.slice(0, fit * 2).map((m) => (
+            <li key={m.id}>
+              <span className="dc-av">
+                <Avatar m={m} size={62} />
+                {(m.mute || m.deaf) && <i className={`ti ti-${m.deaf ? "headphones-off" : "microphone-off"}`} aria-hidden="true" />}
+              </span>
+              {m.name}
+            </li>
+          ))}
+        </ul>
+      )}
+      <span className="dc-dock">
         <VoiceButtons ctx={ctx} d={d} />
       </span>
-      {empty ?? (
-        <div className="dc-glance">
-          <b className="dc-channel">
-            <i className="ti ti-volume" aria-hidden="true" /> {d!.channel!.name}
-          </b>
-          {d!.channel!.guild && <span className="w-sub dc-guild">{d!.channel!.guild}</span>}
-          <ul className="dc-faces" aria-label={ctx.t.dcInCall}>
-            {d!.members.map((m) => (
-              <li key={m.id} title={m.name}>
-                <Avatar m={m} size={40} />
-                {(m.mute || m.deaf) && <i className={`ti ti-${m.deaf ? "headphones-off" : "microphone-off"} dc-badge`} aria-hidden="true" />}
-                <span className="sr-only">{m.name}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </>
   );
 }
