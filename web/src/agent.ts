@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { Ask, DiscordState, LiveState, PhoneSettings } from "./types";
 
-/** text "" = Alexa stopped listening; open = still waiting for the next command */
-export type Voice = { id: number; text: string; open: boolean };
+/** text "" = Alexa stopped listening; open = still waiting for the next command; detail = longer text to read ("muéstrame la letra") */
+export type Voice = { id: number; text: string; open: boolean; detail: string };
+/** Alexa asked for a page; pin undefined leaves the pin as it is */
+export type Goto = { id: number; page: string; pin?: boolean };
+/** Claude Code finished answering while you were looking at something else */
+export type ClaudeDone = { id: number; sessionId: string; project: string };
 export type PressResult = { ok: boolean; error?: string };
 const TIMEOUT_MS = 6000;
 let lastReqId = 0;
@@ -17,6 +21,8 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
   const [discord, setDiscord] = useState<DiscordState | null | undefined>(undefined);
   // Alexa's latest answer; the id tells a repeated sentence apart from the same one still on screen
   const [voice, setVoice] = useState<Voice | null>(null);
+  const [goto, setGoto] = useState<Goto | null>(null);
+  const [done, setDone] = useState<ClaudeDone | null>(null);
   const ws = useRef<WebSocket | null>(null);
   const pending = useRef(new Map<number, (r: PressResult) => void>());
   const cb = useRef({ onLayout, onUnpaired });
@@ -42,7 +48,9 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
         else if (msg.type === "settings") setSettings(msg.settings);
         else if (msg.type === "asks") setAsks(msg.asks);
         else if (msg.type === "discord") setDiscord(msg.discord);
-        else if (msg.type === "voice") setVoice({ id: Date.now(), text: String(msg.text ?? ""), open: !!msg.open });
+        else if (msg.type === "voice") setVoice({ id: Date.now(), text: String(msg.text ?? ""), open: !!msg.open, detail: String(msg.detail ?? "") });
+        else if (msg.type === "claudeDone") setDone({ id: Date.now(), sessionId: String(msg.sessionId ?? ""), project: String(msg.project ?? "") });
+        else if (msg.type === "goto") setGoto({ id: Date.now(), page: String(msg.page), pin: typeof msg.pin === "boolean" ? msg.pin : undefined });
         else if (msg.type === "layout") cb.current.onLayout();
       };
       s.onclose = async () => {
@@ -90,5 +98,5 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
     localStorage.setItem("oldeck-theme", settings.theme); // main.tsx paints with it before the agent answers
   }, [settings?.theme]);
 
-  return { online, live, settings, asks, discord, send, voice };
+  return { online, live, settings, asks, discord, send, voice, goto, done };
 }

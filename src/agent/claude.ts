@@ -1,9 +1,12 @@
 import { open, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, resolve, sep } from "node:path";
 
 /** Where Claude Code keeps its transcripts (CLAUDE_CONFIG_DIR moves it, like Claude Code itself). */
 export const claudeDir = () => process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
+
+/** Claude (or its terminal) is the app in front on the PC: you are already looking at it, so there is nothing to tell. */
+export const lookingAtClaude = (front: string | null | undefined, apps = ["claude", "windowsterminal"]) => !!front && apps.some((a) => a.toLowerCase() === front.toLowerCase());
 
 export interface SessionInfo {
   id: string;
@@ -53,6 +56,15 @@ async function readLines(path: string, from: number, bytes: number): Promise<str
   return lines.filter(Boolean);
 }
 const tail = async (path: string, size: number, bytes: number) => readLines(path, Math.max(0, size - bytes), Math.min(size, bytes));
+
+/** The last lines of a transcript Claude Code wrote (only files under its projects folder), or null. */
+export async function transcriptTail(path: unknown, bytes = 512_000): Promise<string[] | null> {
+  if (typeof path !== "string" || !path.endsWith(".jsonl")) return null;
+  const full = resolve(path);
+  if (!full.toLowerCase().startsWith(resolve(claudeDir(), "projects").toLowerCase() + sep)) return null;
+  const s = await stat(full).catch(() => null);
+  return s ? tail(full, s.size, bytes) : null;
+}
 
 /** Every transcript Claude Code wrote, newest first. Subagent transcripts live in subfolders and are left out. */
 async function transcripts(): Promise<{ id: string; path: string; mtime: number; size: number }[]> {

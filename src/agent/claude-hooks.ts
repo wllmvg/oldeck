@@ -5,16 +5,21 @@ import { claudeDir } from "./claude";
 const SCRIPT = join(import.meta.dir, "claude-hook.ts").replaceAll("\\", "/");
 const ours = (h: any) => Array.isArray(h?.args) && h.args.some((a: unknown) => typeof a === "string" && a.endsWith("claude-hook.ts"));
 
-/** Adds or removes oldeck's PermissionRequest hook in ~/.claude/settings.json, keeping everything else there. */
+/** Adds or removes oldeck's hooks in ~/.claude/settings.json, keeping everything else there: PermissionRequest (the phone
+ * answers prompts) and Stop (the phone can tell you Claude finished). */
 export function withHook(settings: any, on: boolean): any {
   const s = { ...settings, hooks: { ...settings.hooks } };
-  const groups = (Array.isArray(s.hooks.PermissionRequest) ? s.hooks.PermissionRequest : [])
-    .map((g: any) => ({ ...g, hooks: (g.hooks ?? []).filter((h: any) => !ours(h)) }))
-    .filter((g: any) => g.hooks.length > 0);
   // exec form: no shell in between, so the paths need no quoting in bash or PowerShell
-  if (on) groups.push({ matcher: "*", hooks: [{ type: "command", command: process.execPath.replaceAll("\\", "/"), args: [SCRIPT], timeout: 180 }] });
-  if (groups.length) s.hooks.PermissionRequest = groups;
-  else delete s.hooks.PermissionRequest;
+  const hook = (timeout: number) => ({ type: "command", command: process.execPath.replaceAll("\\", "/"), args: [SCRIPT], timeout });
+  const mine = { PermissionRequest: { matcher: "*", hooks: [hook(180)] }, Stop: { hooks: [hook(15)] } };
+  for (const [event, group] of Object.entries(mine)) {
+    const groups = (Array.isArray(s.hooks[event]) ? s.hooks[event] : [])
+      .map((g: any) => ({ ...g, hooks: (g.hooks ?? []).filter((h: any) => !ours(h)) }))
+      .filter((g: any) => g.hooks.length > 0);
+    if (on) groups.push(group);
+    if (groups.length) s.hooks[event] = groups;
+    else delete s.hooks[event];
+  }
   if (!Object.keys(s.hooks).length) delete s.hooks;
   return s;
 }

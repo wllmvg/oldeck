@@ -3,9 +3,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runAction } from "../src/agent/actions";
-import { createAsks } from "../src/agent/asks";
+import { callIn, createAsks } from "../src/agent/asks";
 import { createAwayLock } from "../src/agent/away";
-import { chatFrom, describe as describeSession, usageFrom } from "../src/agent/claude";
+import { chatFrom, describe as describeSession, lookingAtClaude, transcriptTail, usageFrom } from "../src/agent/claude";
 import { withHook } from "../src/agent/claude-hooks";
 import { createSpotify, parseAction, parseLrc } from "../src/agent/spotify";
 import { consentApp } from "../src/agent/calls";
@@ -18,7 +18,10 @@ import { defaultLayout, saveLayout, validateLayout, type Action } from "../src/a
 import { addItem, addKey, addTemplatePage, firstFree, minGrid, place, removePage } from "../web/src/edit/ops";
 import { library, templates } from "../web/src/templates";
 import { COOKIE, LOCK_MAX, LOCK_MIN, MAX_TRIES, Pairing, readCookie } from "../src/agent/pairing";
-import { openVoice, sealVoice, VOICE_MAX_AGE_MS } from "../src/agent/voice";
+import { createPower } from "../src/agent/power";
+import { alexaAnswer, alexaAskFrom, alexaState, compact, replyParts } from "../src/agent/alexa";
+import { inflateRawSync } from "node:zlib";
+import { openVoice, SEARCH_MAX_AGE_MS, sealVoice, searchPage, VOICE_MAX_AGE_MS, webLink } from "../src/agent/voice";
 import { storageFrom, systemFrom, type Live } from "../src/agent/live";
 import { statsFrom, wifiFrom } from "../src/agent/net";
 import { adviceFrom, myChampionFrom, opggRegion, overallFrom, parseOpgg, rivalTagsFrom, rolesFrom } from "../src/agent/opgg";
@@ -432,15 +435,50 @@ describe("claude code", () => {
     expect(await pc).toBeNull();
     expect(await createAsks(() => {}, "x", 20).wait(bash)).toBeNull(); // nobody answered
   });
+  test("a prompt answered on the PC leaves the phone", async () => {
+    const use = (id: string, input: object) => JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id, name: "Bash", input }] } });
+    const result = (id: string) => JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content: "ok" }] } });
+    const input = bash.tool_input;
+    // the newest unanswered call with the same input, keys in any order; an old identical one that was answered doesn't count
+    expect(callIn([use("old", input), result("old")], "Bash", input, null)).toEqual({ id: null, answered: false });
+    expect(callIn([use("old", input), result("old"), '{"cut', use("t1", { description: input.description, command: input.command })], "Bash", input, null)).toEqual({ id: "t1", answered: false });
+    expect(callIn([use("t1", input), result("t1")], "Bash", input, "t1")).toEqual({ id: "t1", answered: true });
+    expect(callIn([use("t2", { command: "ls" })], "Bash", input, null).id).toBeNull();
+
+    let lines = [use("t1", input)];
+    let shown: unknown[] = [];
+    const asks = createAsks((l) => (shown = l), "Denied", 10_000, async () => lines);
+    const waiting = asks.wait({ ...bash, transcript_path: "x.jsonl" });
+    await asks.sweep();
+    expect(shown).toHaveLength(1); // still waiting
+    lines = [...lines, result("t1")];
+    await asks.sweep();
+    expect(await waiting).toBeNull();
+    expect(shown).toEqual([]);
+    // Claude stopped in that session: anything it asked there is settled
+    const other = asks.wait({ ...bash, session_id: "s1" });
+    asks.endSession("s1");
+    expect(await other).toBeNull();
+    expect(await transcriptTail("C:/Windows/win.ini")).toBeNull(); // only Claude's own transcripts
+  });
   test("installs and removes only its own hook", () => {
     const mine = { type: "command", command: "bun", args: ["C:/x/src/agent/claude-hook.ts"] };
     const other = { matcher: "Bash", hooks: [{ type: "command", command: "audit.sh" }] };
     const on = withHook({ model: "opus", hooks: { PermissionRequest: [other] } }, true);
     expect(on.model).toBe("opus");
     expect(on.hooks.PermissionRequest).toHaveLength(2);
+    expect(on.hooks.Stop).toHaveLength(1);
+    expect(on.hooks.Stop[0].hooks[0].args[0]).toEndWith("claude-hook.ts");
     expect(withHook(withHook(on, true), true).hooks.PermissionRequest).toHaveLength(2); // never twice
+    expect(withHook(withHook(on, true), true).hooks.Stop).toHaveLength(1);
     expect(withHook(on, false)).toEqual({ model: "opus", hooks: { PermissionRequest: [other] } });
-    expect(withHook({ hooks: { PermissionRequest: [{ matcher: "*", hooks: [mine] }] } }, false)).toEqual({});
+    expect(withHook({ hooks: { PermissionRequest: [{ matcher: "*", hooks: [mine] }], Stop: [{ hooks: [mine] }] } }, false)).toEqual({});
+  });
+  test("no \"Claude finished\" while Claude or its terminal is in front", () => {
+    expect(lookingAtClaude("Claude")).toBe(true);
+    expect(lookingAtClaude("WindowsTerminal")).toBe(true);
+    expect(lookingAtClaude("chrome")).toBe(false);
+    expect(lookingAtClaude(null)).toBe(false);
   });
   test("usage falls into 5-hour windows that start on the hour", () => {
     const h = 3_600_000;
@@ -694,9 +732,54 @@ test("lane lists become champion keys per role, by name, skipping off-role picks
 describe("Alexa answers over ntfy", () => {
   const key = Buffer.alloc(32, 7);
   test("opens what the skill sealed", () => {
-    expect(openVoice(sealVoice("Una API conecta dos programas.", key), key)).toEqual({ text: "Una API conecta dos programas.", open: false });
-    expect(openVoice(sealVoice("¿Algo más?", key, Date.now(), true), key)).toEqual({ text: "¿Algo más?", open: true });
-    expect(openVoice(sealVoice("", key), key)).toEqual({ text: "", open: false }); // Alexa stopped listening
+    expect(openVoice(sealVoice("Una API conecta dos programas.", key), key)).toEqual({ text: "Una API conecta dos programas.", open: false, detail: "", search: null, power: null, music: null, ask: null });
+    expect(openVoice(sealVoice("¿Algo más?", key, Date.now(), true), key)).toEqual({ text: "¿Algo más?", open: true, detail: "", search: null, power: null, music: null, ask: null });
+    expect(openVoice(sealVoice("", key), key)).toEqual({ text: "", open: false, detail: "", search: null, power: null, music: null, ask: null });
+  });
+
+  test("power orders from Alexa: only known ones, only fresh, and a shutdown can be cancelled", async () => {
+    const key = Buffer.alloc(32, 7);
+    expect(openVoice(sealVoice("", key, Date.now(), false, undefined, "shutdown"), key)?.power).toBe("shutdown");
+    expect(openVoice(sealVoice("", key, Date.now(), false, undefined, "format c:"), key)?.power).toBeNull();
+    // waited in ntfy while the PC was off: never acted on later
+    expect(openVoice(sealVoice("", key, Date.now() - VOICE_MAX_AGE_MS - 1000, false, undefined, "shutdown"), key)).toBeNull();
+    const did: string[] = [];
+    const sys = { shutdown: () => did.push("shutdown"), sleep: () => did.push("sleep"), hibernate: () => did.push("hibernate"), toast: (t: string) => did.push(`toast ${t}`) };
+    const p = createPower(sys as any, 30);
+    p.run("shutdown");
+    expect(p.waiting).toBe(true);
+    p.run("cancel");
+    await Bun.sleep(60);
+    expect(did).toEqual(["toast El PC se apaga en 1 minuto", "toast Apagado cancelado"]);
+    p.run("shutdown");
+    await Bun.sleep(60);
+    expect(did.at(-1)).toBe("shutdown");
+    // "pasa la canción a mi celular": a valid id only; our own replies are never taken as orders
+    const key2 = Buffer.alloc(32, 7);
+    expect(openVoice(sealVoice("", key2, Date.now(), false, undefined, undefined, { m: "phone", q: "a1b2c3" }), key2)?.music).toEqual({ to: "phone", id: "a1b2c3" });
+    expect(openVoice(sealVoice("", key2, Date.now(), false, undefined, undefined, { m: "tv", q: "a1b2c3" }), key2)?.music).toBeNull();
+    expect(openVoice(sealVoice("", key2, Date.now(), false, undefined, undefined, { m: "pc", q: "../x" }), key2)?.music).toBeNull();
+    expect(openVoice(sealVoice("ok", key2, Date.now(), false, undefined, undefined, { r: "a1b2c3" }), key2)).toBeNull();
+    p.run("cancel"); // nothing waiting: no notice
+    expect(did.length).toBe(4); // Alexa stopped listening
+  });
+
+  test("a search from Alexa: only web links, kept up to 12 h for the PC, shown escaped", () => {
+    const key = Buffer.alloc(32, 7);
+    const w = (c: unknown[]) => ({ p: "cuánto vale un control", r: "Unos 200 mil pesos.", s: "Resumen <b>", c });
+    const urls = ["https://example.com/a b", "javascript:alert(1)", "file:///C:/Windows/system32/cmd.exe", 'http://x.co/"&calc', 42];
+    const got = openVoice(sealVoice("", key, Date.now(), false, w(urls.map((u) => ({ t: "T", u, x: "x" })))), key)?.search;
+    expect(got?.sources.map((s) => s.url)).toEqual(["https://example.com/a%20b", "http://x.co/%22&calc"]);
+    expect(got?.answer).toBe("Unos 200 mil pesos.");
+    expect(openVoice(sealVoice("", key, Date.now() - 3600_000, false, w([])), key)?.search?.question).toBe("cuánto vale un control");
+    expect(openVoice(sealVoice("", key, Date.now() - SEARCH_MAX_AGE_MS - 1000, false, w([])), key)).toBeNull();
+    // an answer without a search still expires after a minute; an empty search is no search
+    expect(openVoice(sealVoice("hola", key, Date.now() - 3600_000, false, { c: [{ u: "notaurl" }] }), key)).toBeNull();
+    expect(webLink("ms-settings:display")).toBeNull();
+    const page = searchPage({ question: "<script>alert(1)</script>", answer: "a & b", summary: "", sources: [{ title: '"><img onerror=x>', url: "https://e.co/?q=%22", snippet: "s" }] });
+    expect(page).not.toContain("<script>alert");
+    expect(page).not.toContain("<img");
+    expect(page).toContain("a &#38; b");
   });
   test("refuses another key, a changed message and an old one", () => {
     const msg = sealVoice("hola", key);
@@ -706,5 +789,73 @@ describe("Alexa answers over ntfy", () => {
     expect(openVoice(raw.toString("base64"), key)).toBeNull();
     expect(openVoice(sealVoice("hola", key, Date.now() - VOICE_MAX_AGE_MS - 1000), key)).toBeNull();
     expect(openVoice("not base64 at all", key)).toBeNull();
+  });
+});
+
+describe("Alexa as one more phone", () => {
+  test("requests are checked field by field", () => {
+    expect(alexaAskFrom({ k: "ver", q: "ab12" })).toEqual({ kind: "ver", id: "ab12" });
+    expect(alexaAskFrom({ k: "ver", q: "../x" })).toBeNull();
+    expect(alexaAskFrom({ k: "borrar", q: "ab12" })).toBeNull();
+    expect(alexaAskFrom({ k: "hacer", q: "ab12", c: [] })).toBeNull();
+    expect(alexaAskFrom({ k: "hacer", q: "ab12", c: Array(11).fill({ type: "speedtest" }) })).toBeNull();
+    expect(alexaAskFrom({ k: "pedir", q: "ab12", p: "/api/pair" })).toBeNull();
+    expect(alexaAskFrom({ k: "pedir", q: "ab12", p: "/api/spotify/list", a: { what: "queue", x: 5 } })).toEqual({ kind: "pedir", id: "ab12", path: "/api/spotify/list", params: { what: "queue" } });
+  });
+
+  test("it runs the phones' own commands, and refuses what a phone could not do", async () => {
+    const did: unknown[] = [];
+    const o: any = {
+      getLayout: () => ({ pages: [{ name: "Inicio", items: [{ id: "k1", label: "Chrome", kind: "key", action: { type: "open", target: "chrome" } }, { id: "w1", label: "Reloj", kind: "widget", widget: "clock" }] }] }),
+      run: async (a: unknown) => void did.push(a),
+      live: { volume: async (t: unknown, c: unknown) => void did.push({ t, c }), refresh() {}, state: () => ({ master: { volume: 0.5, mute: false } }) },
+      settings: () => ({ followApp: true, lockAfter: 0, theme: "oro" }),
+      pcName: "PC",
+    };
+    const r = await alexaAnswer(o, { kind: "hacer", id: "1", cmds: [{ type: "press", itemId: "k1" }, { type: "volume", target: "master", volume: 0.3 }, { type: "volume", target: "master", volume: 9 }, { type: "format" }] });
+    expect(r).toEqual([{ ok: true }, { ok: true }, { ok: false, error: "bad-request" }, { ok: false, error: "unknown-command" }]);
+    expect(did).toEqual([{ type: "open", target: "chrome" }, { t: "master", c: { volume: 0.3 } }]);
+    const st: any = alexaState(o);
+    expect(st.botones).toEqual([{ id: "k1", pagina: "Inicio", nombre: "Chrome", hace: "abre chrome" }]);
+    expect(st.estado.master.volume).toBe(0.5);
+  });
+
+  test("it opens the known folders by name, and nothing else", async () => {
+    const did: unknown[] = [];
+    const o: any = { run: async (a: unknown) => void did.push(a) };
+    const r = await alexaAnswer(o, { kind: "hacer", id: "1", cmds: [{ type: "folder", name: "downloads" }, { type: "folder", name: "constructor" }, { type: "folder", name: "C:/Windows" }] });
+    expect(r).toEqual([{ ok: true }, { ok: false, error: "bad-request" }, { ok: false, error: "bad-request" }]);
+    expect(did).toEqual([{ type: "open", target: "shell:Downloads" }]);
+  });
+
+  test("it brings up a page on the phones by its spoken name, and pins it", async () => {
+    const went: unknown[] = [];
+    const o: any = { getLayout: () => ({ pages: [{ id: "p1", name: "Inicio", items: [] }, { id: "p2", name: "Música", items: [] }] }), goto: (id: string, pin?: boolean) => void went.push([id, pin]) };
+    const r = await alexaAnswer(o, { kind: "hacer", id: "1", cmds: [{ type: "page", page: "musica", pin: true }, { type: "page", page: "p1" }, { type: "page", page: "Juegos" }, { type: "page", page: "Inicio", pin: "sí" }] });
+    expect(r).toEqual([{ ok: true }, { ok: true }, { ok: false, error: "no-page" }, { ok: false, error: "no-page" }]);
+    expect(went).toEqual([["p2", true], ["p1", undefined]]);
+  });
+
+  test("it carries something to read on the panel, cut to size", () => {
+    const key = Buffer.alloc(32, 2);
+    expect(openVoice(sealVoice("Ahí está la letra.", key, Date.now(), false, undefined, undefined, { d: "  verso\n".repeat(400) }), key)?.detail.length).toBe(2000);
+  });
+
+  test("it answers the read-only queries a phone can make", async () => {
+    const o: any = { spotify: { search: async (q: string) => [{ name: q }] } };
+    expect(await alexaAnswer(o, { kind: "pedir", id: "1", path: "/api/spotify/list", params: { what: "search", q: "rick" } })).toEqual({ items: [{ name: "rick" }] });
+    expect(await alexaAnswer(o, { kind: "pedir", id: "1", path: "/api/spotify/list", params: { what: "nada" } })).toEqual({ error: "bad-request" });
+  });
+
+  test("replies shrink and come back whole", () => {
+    expect(compact({ art: "/x", a: null, b: "", h: [1, 2, 3, 4, 5, 6, 7], n: 0.12345 })).toEqual({ h: [3, 4, 5, 6, 7], n: 0.12 });
+    const big = { list: Array.from({ length: 400 }, (_, i) => ({ i, name: "x" + Math.random() })) };
+    const parts = replyParts(big);
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.every((p) => p.length <= 2900)).toBe(true);
+    const key = Buffer.alloc(32, 1);
+    const sealed = sealVoice("", key, Date.now(), false, undefined, undefined, { r: "ffffffffffff", i: 99, n: 99, z: parts[0] });
+    expect(Buffer.byteLength(sealed)).toBeLessThanOrEqual(4096); // ntfy turns anything bigger into an attachment
+    expect(JSON.parse(inflateRawSync(Buffer.from(parts.join(""), "base64")).toString())).toEqual(big);
   });
 });

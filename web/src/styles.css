@@ -5240,6 +5240,21 @@ button:disabled {
   font-weight: 400;
   line-height: 1.4;
 }
+/* something to read (lyrics, a build, a list): under the answer, across the ring's column, scrolling on its own */
+.vo-more {
+  grid-column: 1 / -1;
+  max-height: min(58vh, 460px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 15px;
+  line-height: 1.5;
+  color: #d9d7e3;
+  white-space: pre-line;
+  text-wrap: pretty;
+}
 .vo-time {
   position: absolute;
   left: 18px;

@@ -138,6 +138,9 @@ function track(t: any): Track | null {
   };
 }
 
+export const TRANSFER_RESULTS = ["ok", "already", "no-device", "not-connected", "offline", "error"] as const;
+export type TransferResult = (typeof TRANSFER_RESULTS)[number];
+
 export function createSpotify(port: number) {
   let saved: Saved = {};
   let access = { token: "", expires: 0 };
@@ -316,6 +319,18 @@ export function createSpotify(port: number) {
           if (!current) throw new Error("nothing-playing");
           return void (await api("POST", `/playlists/${a.playlist}/tracks`, { uris: [current.uri] }));
       }
+    },
+
+    /** Moves what is playing (on the Echo, say) to the phone or this PC; Spotify Connect keeps the exact position. */
+    async transfer(to: "phone" | "pc"): Promise<TransferResult> {
+      if (!connected()) return "not-connected";
+      const devices: any[] = (await api("GET", "/me/player/devices"))?.devices ?? [];
+      // the phone shows up only while its Spotify app is open or was used a moment ago
+      const d = devices.find((x) => x?.type === (to === "phone" ? "Smartphone" : "Computer") && typeof x.id === "string");
+      if (!d) return "no-device";
+      if (d.is_active) return "already";
+      await api("PUT", "/me/player", { device_ids: [d.id], play: true });
+      return "ok";
     },
 
     async playlists(): Promise<PlaylistInfo[]> {

@@ -1,4 +1,4 @@
-import { join, normalize, sep } from "node:path";
+import { basename, join, normalize, sep } from "node:path";
 import QRCode from "qrcode";
 import type { Asks } from "./asks";
 import { isCallApp, isCallKey } from "./calls";
@@ -41,7 +41,9 @@ export interface AgentOptions {
   steam?: Steam;
   opgg?: Opgg;
   lol?: Lol;
-  claude?: { asks: Asks; hookToken: string; chat: (id: string) => Promise<ChatLine[] | null> };
+  claude?: { asks: Asks; hookToken: string; chat: (id: string) => Promise<ChatLine[] | null>; done?: (session: { sessionId: string; project: string }) => void };
+  /** tells the phones to bring up a page, and to pin (true) or unpin (false) it */
+  goto?: (pageId: string, pin?: boolean) => void;
 }
 
 const MAX_LAYOUT_BYTES = 1_000_000;
@@ -67,6 +69,173 @@ export function parseVolume(msg: any): { target: VolumeTarget; change: VolumeCha
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...headers } });
 const text = (body: string, status: number) => new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
+
+type Result = { ok: boolean; error?: string };
+
+const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+/** A page by id, or by name ignoring case and accents. */
+export function findPage(l: Layout, name: unknown) {
+  if (typeof name !== "string" || !name.trim()) return null;
+  return l.pages.find((p) => p.id === name) ?? l.pages.find((p) => plain(p.name) === plain(name)) ?? null;
+}
+
+/** The folders a phone (or Alexa) may open by name, without a button for each. */
+export const FOLDERS: Record<string, string> = {
+  downloads: "shell:Downloads",
+  documents: "shell:Personal",
+  desktop: "shell:Desktop",
+  pictures: "shell:My Pictures",
+  music: "shell:My Music",
+  videos: "shell:My Video",
+};
+
+/** A phone's command (or the Alexa skill's, which sends the same ones), checked and run; null for an unknown type. */
+export async function runCommand(o: AgentOptions, msg: any): Promise<Result | null> {
+  const reply = (ok: boolean, error?: string): Result => (error === undefined ? { ok } : { ok, error });
+  const attempt = async (work: () => Promise<void>): Promise<Result> => {
+    let r: Result;
+    try {
+      await work();
+      r = reply(true);
+    } catch (e: any) {
+      r = reply(false, e?.message ?? String(e));
+    }
+    o.live?.refresh(); // show the effect without waiting for the next poll
+    return r;
+  };
+  // the phone only names an item or a fixed control; what runs is decided here
+  switch (msg?.type) {
+    case "press": {
+      const item = findItem(o.getLayout(), msg.itemId);
+      return item?.action ? attempt(() => o.run(item.action!)) : reply(false, "no-action");
+    }
+    case "page": {
+      // by name as said aloud ("la de spotify") or by id; pin is optional
+      const p = findPage(o.getLayout(), msg.page);
+      if (!p || !o.goto || (msg.pin !== undefined && typeof msg.pin !== "boolean")) return reply(false, "no-page");
+      o.goto(p.id, msg.pin);
+      return reply(true);
+    }
+    case "folder": {
+      const target = typeof msg.name === "string" && Object.hasOwn(FOLDERS, msg.name) ? FOLDERS[msg.name] : null;
+      return target ? attempt(() => o.run({ type: "open", target })) : reply(false, "bad-request");
+    }
+    case "media":
+      if (!o.live || !MEDIA_COMMANDS.includes(msg.command)) return reply(false, "bad-request");
+      return attempt(() => o.live!.media(msg.command));
+    case "volume": {
+      const v = parseVolume(msg);
+      if (!o.live || !v) return reply(false, "bad-request");
+      return attempt(() => o.live!.volume(v.target, v.change));
+    }
+    case "speedtest":
+      // runs for several seconds; progress goes out with the live state
+      if (!o.live) return reply(false, "bad-request");
+      o.live.speedtest();
+      return reply(true);
+    case "callmute":
+      if (!o.live || !isCallApp(msg.app) || (msg.what !== undefined && !isCallKey(msg.what))) return reply(false, "bad-request");
+      return attempt(async () => {
+        // linked to Discord: change it directly; otherwise press its shortcut
+        if (msg.app === "discord" && (await o.discord?.toggle(msg.what === "deafen" ? "deaf" : "mute"))) return;
+        if (!(await o.live!.callMute(msg.app, msg.what))) throw new Error("no-call");
+      });
+    case "emptybin":
+      if (!o.live) return reply(false, "bad-request");
+      return attempt(() => o.live!.emptyBin());
+    case "spotify": {
+      const a = parseAction(msg);
+      if (!o.live || !a) return reply(false, "bad-request");
+      return attempt(() => o.live!.spotify(a));
+    }
+    case "claude.answer":
+      return o.claude?.asks.answer(msg.id, msg) ? reply(true) : reply(false, "gone");
+    case "settings": {
+      const patch = { followApp: msg.settings?.followApp, lockAfter: msg.settings?.lockAfter, theme: msg.settings?.theme };
+      if (phoneSettingsProblem(patch)) return reply(false, "bad-request");
+      return attempt(() => o.setSettings(JSON.parse(JSON.stringify(patch))));
+    }
+  }
+  return null;
+}
+
+/** The read-only API answers (LoL, Spotify lists and lyrics, Claude transcripts); null when the path is none of them. */
+export async function runQuery(o: AgentOptions, path: string, q: URLSearchParams): Promise<Response | null> {
+  if (path === "/api/lol/me") {
+    if (!o.opgg || !o.lol) return json({ error: "not-found" }, 404);
+    const champion = q.get("champion");
+    const position = q.get("position");
+    if (!isChampionKey(champion) || !isPosition(position)) return json({ error: "bad-request" }, 400);
+    try {
+      const me = await o.lol.me();
+      if (!me) return json({ error: "no-client" }, 409);
+      const region = opggRegion(me.platform);
+      if (!region) return json({ error: "no-region" }, 409);
+      const id = (await o.opgg.champions()).find((c) => c.key === champion)?.id;
+      const [mine, build] = await Promise.all([o.opgg.profile(me.gameName, me.tagLine, region), o.opgg.build(champion, position, null).catch(() => null)]);
+      const stats = (id !== undefined && mine.get(id)) || null;
+      return json({ riotId: `${me.gameName}#${me.tagLine}`, stats, average: build?.winRate ?? null, advice: adviceFrom(stats, position, build?.winRate ?? null) });
+    } catch (e: any) {
+      return json({ error: e.message }, 502);
+    }
+  }
+  if (path === "/api/lol/rival") {
+    if (!o.opgg || !o.lol) return json({ error: "not-found" }, 404);
+    const [gameName, tagLine] = (q.get("riotId") ?? "").split("#");
+    const champion = q.get("champion");
+    const position = q.get("position");
+    if (!gameName || !tagLine || gameName.length > 32 || tagLine.length > 8 || !isChampionKey(champion) || (position && !isPosition(position))) return json({ error: "bad-request" }, 400);
+    try {
+      const me = await o.lol.me();
+      const region = me && opggRegion(me.platform);
+      if (!region) return json({ error: "no-client" }, 409);
+      const id = (await o.opgg.champions()).find((c) => c.key === champion)?.id;
+      const all = await o.opgg.profile(gameName, tagLine, region);
+      const stats = (id !== undefined && all.get(id)) || null;
+      const overall = overallFrom([...all.values()]);
+      return json({ riotId: `${gameName}#${tagLine}`, stats, overall, tags: rivalTagsFrom(stats, overall, isPosition(position) ? position : null) });
+    } catch (e: any) {
+      return json({ error: e.message }, 502);
+    }
+  }
+  if (path === "/api/lol/champions" || path === "/api/lol/build") {
+    if (!o.opgg) return json({ error: "not-found" }, 404);
+    try {
+      if (path === "/api/lol/champions")
+        return json({ version: await o.opgg.ddragon(), champions: await o.opgg.champions(), roles: await o.opgg.roles().catch(() => null) });
+        const champion = q.get("champion");
+      const position = q.get("position");
+      const opponent = q.get("opponent") || null;
+      if (!isChampionKey(champion) || !isPosition(position) || (opponent !== null && !isChampionKey(opponent))) return json({ error: "bad-request" }, 400);
+      return json(await o.opgg.build(champion, position, opponent));
+    } catch (e: any) {
+      return json({ error: e.message }, 502);
+    }
+  }
+  if (path === "/api/spotify/lyrics" || path === "/api/spotify/list") {
+    if (!o.spotify) return json({ error: "not-found" }, 404);
+    const sp = o.spotify;
+    try {
+      if (path === "/api/spotify/lyrics") {
+        const t = o.live?.state()?.spotify?.now;
+        return t ? json(await sp.lyrics(t)) : json({ error: "nothing-playing" }, 404);
+      }
+      const what = q.get("what");
+      if (what === "playlists") return json({ items: await sp.playlists() });
+      if (what === "queue") return json({ items: await sp.queue() });
+      if (what === "recent") return json({ items: await sp.recent() });
+      if (what === "search") return json({ items: await sp.search(q.get("q") ?? "") });
+      return json({ error: "bad-request" }, 400);
+    } catch (e: any) {
+      return json({ error: e.message }, 502);
+    }
+  }
+  if (path === "/api/claude/chat") {
+    const lines = await o.claude?.chat(q.get("id") ?? "");
+    return lines ? json({ lines }) : json({ error: "not-found" }, 404);
+  }
+  return null;
+}
 
 export const phoneUrl = (port: number) => `http://${lanAddresses()[0] ?? "localhost"}:${port}`;
 
@@ -111,6 +280,13 @@ export function startServer(o: AgentOptions) {
         if (!o.claude || !local || req.method !== "POST" || req.headers.get("x-oldeck-token") !== o.claude.hookToken) return json({ error: "forbidden" }, 403);
         if (Number(req.headers.get("content-length") ?? 0) > MAX_LAYOUT_BYTES) return json({ error: "too-big" }, 413);
         const body = await req.json().catch(() => null);
+        // Claude finished: the phones can say so
+        if (body?.hook_event_name === "Stop") {
+          const sessionId = typeof body.session_id === "string" ? body.session_id.slice(0, 64) : "";
+          o.claude.asks.endSession(sessionId); // a prompt answered on the PC stops waiting for the phone
+          o.claude.done?.({ sessionId, project: typeof body.cwd === "string" ? basename(body.cwd) : "" });
+          return json({});
+        }
         // nobody to ask: Claude Code asks on the PC right away
         if (server.subscriberCount("all") === 0) return json({ decision: null });
         server.timeout(req, 0); // the answer can take a while
@@ -141,83 +317,8 @@ export function startServer(o: AgentOptions) {
           // the URL carries a version, so a cover can be cached for good
           return art ? new Response(art.bytes, { headers: { "content-type": art.type, "cache-control": "private, max-age=86400" } }) : json({ error: "no-art" }, 404);
         }
-        if (path === "/api/lol/me") {
-          if (!o.opgg || !o.lol) return json({ error: "not-found" }, 404);
-          const q = new URL(req.url).searchParams;
-          const champion = q.get("champion");
-          const position = q.get("position");
-          if (!isChampionKey(champion) || !isPosition(position)) return json({ error: "bad-request" }, 400);
-          try {
-            const me = await o.lol.me();
-            if (!me) return json({ error: "no-client" }, 409);
-            const region = opggRegion(me.platform);
-            if (!region) return json({ error: "no-region" }, 409);
-            const id = (await o.opgg.champions()).find((c) => c.key === champion)?.id;
-            const [mine, build] = await Promise.all([o.opgg.profile(me.gameName, me.tagLine, region), o.opgg.build(champion, position, null).catch(() => null)]);
-            const stats = (id !== undefined && mine.get(id)) || null;
-            return json({ riotId: `${me.gameName}#${me.tagLine}`, stats, average: build?.winRate ?? null, advice: adviceFrom(stats, position, build?.winRate ?? null) });
-          } catch (e: any) {
-            return json({ error: e.message }, 502);
-          }
-        }
-        if (path === "/api/lol/rival") {
-          if (!o.opgg || !o.lol) return json({ error: "not-found" }, 404);
-          const q = new URL(req.url).searchParams;
-          const [gameName, tagLine] = (q.get("riotId") ?? "").split("#");
-          const champion = q.get("champion");
-          const position = q.get("position");
-          if (!gameName || !tagLine || gameName.length > 32 || tagLine.length > 8 || !isChampionKey(champion) || (position && !isPosition(position))) return json({ error: "bad-request" }, 400);
-          try {
-            const me = await o.lol.me();
-            const region = me && opggRegion(me.platform);
-            if (!region) return json({ error: "no-client" }, 409);
-            const id = (await o.opgg.champions()).find((c) => c.key === champion)?.id;
-            const all = await o.opgg.profile(gameName, tagLine, region);
-            const stats = (id !== undefined && all.get(id)) || null;
-            const overall = overallFrom([...all.values()]);
-            return json({ riotId: `${gameName}#${tagLine}`, stats, overall, tags: rivalTagsFrom(stats, overall, isPosition(position) ? position : null) });
-          } catch (e: any) {
-            return json({ error: e.message }, 502);
-          }
-        }
-        if (path === "/api/lol/champions" || path === "/api/lol/build") {
-          if (!o.opgg) return json({ error: "not-found" }, 404);
-          try {
-            if (path === "/api/lol/champions")
-              return json({ version: await o.opgg.ddragon(), champions: await o.opgg.champions(), roles: await o.opgg.roles().catch(() => null) });
-            const q = new URL(req.url).searchParams;
-            const champion = q.get("champion");
-            const position = q.get("position");
-            const opponent = q.get("opponent") || null;
-            if (!isChampionKey(champion) || !isPosition(position) || (opponent !== null && !isChampionKey(opponent))) return json({ error: "bad-request" }, 400);
-            return json(await o.opgg.build(champion, position, opponent));
-          } catch (e: any) {
-            return json({ error: e.message }, 502);
-          }
-        }
-        if (path === "/api/spotify/lyrics" || path === "/api/spotify/list") {
-          if (!o.spotify) return json({ error: "not-found" }, 404);
-          const sp = o.spotify;
-          try {
-            if (path === "/api/spotify/lyrics") {
-              const t = o.live?.state()?.spotify?.now;
-              return t ? json(await sp.lyrics(t)) : json({ error: "nothing-playing" }, 404);
-            }
-            const q = new URL(req.url).searchParams;
-            const what = q.get("what");
-            if (what === "playlists") return json({ items: await sp.playlists() });
-            if (what === "queue") return json({ items: await sp.queue() });
-            if (what === "recent") return json({ items: await sp.recent() });
-            if (what === "search") return json({ items: await sp.search(q.get("q") ?? "") });
-            return json({ error: "bad-request" }, 400);
-          } catch (e: any) {
-            return json({ error: e.message }, 502);
-          }
-        }
-        if (path === "/api/claude/chat") {
-          const lines = await o.claude?.chat(new URL(req.url).searchParams.get("id") ?? "");
-          return lines ? json({ lines }) : json({ error: "not-found" }, 404);
-        }
+        const answer = await runQuery(o, path, new URL(req.url).searchParams);
+        if (answer) return answer;
         if (path === "/ws") return server.upgrade(req, { data: { deviceId: device.id, local } }) ? undefined : text("websocket expected", 400);
         return json({ error: "not-found" }, 404);
       }
@@ -244,58 +345,8 @@ export function startServer(o: AgentOptions) {
         } catch {
           return;
         }
-        const reply = (ok: boolean, error?: string) => void ws.send(JSON.stringify({ type: "result", reqId: msg?.reqId, ok, error }));
-        const attempt = async (work: () => Promise<void>) => {
-          try {
-            await work();
-            reply(true);
-          } catch (e: any) {
-            reply(false, e?.message ?? String(e));
-          }
-          o.live?.refresh(); // show the effect without waiting for the next poll
-        };
-        // the phone only names an item or a fixed control; what runs is decided here
-        switch (msg?.type) {
-          case "press": {
-            const item = findItem(o.getLayout(), msg.itemId);
-            return item?.action ? attempt(() => o.run(item.action!)) : reply(false, "no-action");
-          }
-          case "media":
-            if (!o.live || !MEDIA_COMMANDS.includes(msg.command)) return reply(false, "bad-request");
-            return attempt(() => o.live!.media(msg.command));
-          case "volume": {
-            const v = parseVolume(msg);
-            if (!o.live || !v) return reply(false, "bad-request");
-            return attempt(() => o.live!.volume(v.target, v.change));
-          }
-          case "speedtest":
-            // runs for several seconds; progress goes out with the live state
-            if (!o.live) return reply(false, "bad-request");
-            o.live.speedtest();
-            return reply(true);
-          case "callmute":
-            if (!o.live || !isCallApp(msg.app) || (msg.what !== undefined && !isCallKey(msg.what))) return reply(false, "bad-request");
-            return attempt(async () => {
-              // linked to Discord: change it directly; otherwise press its shortcut
-              if (msg.app === "discord" && (await o.discord?.toggle(msg.what === "deafen" ? "deaf" : "mute"))) return;
-              if (!(await o.live!.callMute(msg.app, msg.what))) throw new Error("no-call");
-            });
-          case "emptybin":
-            if (!o.live) return reply(false, "bad-request");
-            return attempt(() => o.live!.emptyBin());
-          case "spotify": {
-            const a = parseAction(msg);
-            if (!o.live || !a) return reply(false, "bad-request");
-            return attempt(() => o.live!.spotify(a));
-          }
-          case "claude.answer":
-            return o.claude?.asks.answer(msg.id, msg) ? reply(true) : reply(false, "gone");
-          case "settings": {
-            const patch = { followApp: msg.settings?.followApp, lockAfter: msg.settings?.lockAfter, theme: msg.settings?.theme };
-            if (phoneSettingsProblem(patch)) return reply(false, "bad-request");
-            return attempt(() => o.setSettings(JSON.parse(JSON.stringify(patch))));
-          }
-        }
+        const r = await runCommand(o, msg);
+        if (r) ws.send(JSON.stringify({ type: "result", reqId: msg?.reqId, ...r }));
       },
     },
   });

@@ -150,7 +150,9 @@ Para responder desde el teléfono los permisos (Permitir / Denegar) y las pregun
 bun run claude-hooks:on
 ```
 
-Agrega un hook `PermissionRequest` a `~/.claude/settings.json` y guarda antes una copia en `settings.json.oldeck-backup`. Cada pedido aparece en el teléfono durante 90 segundos; si nadie responde, si tocas **Responder en el PC** o si el agente no está corriendo, Claude Code pregunta en el PC como siempre. Para quitarlo: `bun run claude-hooks:off`.
+Agrega un hook `PermissionRequest` a `~/.claude/settings.json` y guarda antes una copia en `settings.json.oldeck-backup`. Cada pedido aparece en el teléfono durante 90 segundos; si nadie responde, si tocas **Responder en el PC** o si el agente no está corriendo, Claude Code pregunta en el PC como siempre. Si respondes en el PC, el pedido se quita del teléfono en unos segundos: oldeck ve la respuesta en el transcript de la sesión. Para quitarlo: `bun run claude-hooks:off`.
+
+El mismo comando agrega un hook `Stop`. Con él, oldeck sabe cuándo Claude Code termina de responder: si no tienes Claude al frente en el PC (`claude` o `windowsterminal`), el teléfono muestra el aviso "Claude terminó" encima de la página abierta.
 
 ## Respuestas de Alexa en el panel
 
@@ -161,6 +163,14 @@ bun run voice:setup
 ```
 
 Crea `voice.json` en la carpeta de datos con un tema privado de [ntfy.sh](https://ntfy.sh) y una clave, y los muestra en tu terminal. La skill cifra cada respuesta, y un aviso cuando Alexa deja de escuchar, con esa clave (AES-256-GCM) y la publica en ese tema; el agente la escucha, la descifra y la pasa al teléfono. ntfy solo ve datos cifrados y en el PC no se abre ningún puerto. Los mensajes de más de un minuto se descartan. Reinicia oldeck después de crear el archivo. El formato del mensaje está en `src/agent/voice.ts`.
+
+La skill también puede mandarle al PC una búsqueda en internet: la pregunta, la respuesta, el resumen y las fuentes. oldeck la guarda como una página en `alexa` dentro de la carpeta de datos y la abre en el navegador predeterminado. La página no lleva scripts, todo el texto va escapado y solo enlaza direcciones `http` y `https`. ntfy guarda los mensajes 12 horas: si oldeck estaba apagado, al iniciar lee lo que llegó desde el último mensaje que procesó (lo anota en `voice-seen.json`) y abre las búsquedas que tengan menos de 12 horas.
+
+También puede apagar, suspender o hibernar el PC (la skill pregunta antes). Apagar espera un minuto con un aviso de Windows, para guardar lo abierto, y se cancela con otra orden de la skill; los programas con cambios sin guardar pueden pedir confirmación. Una orden solo cuenta en el momento: si llega con más de un minuto de retraso (por ejemplo, porque oldeck estaba cerrado), se descarta. El código está en `src/agent/power.ts`.
+
+Y puede pasar lo que suena en Spotify (por ejemplo, en un Echo) al teléfono o al PC, en el mismo segundo, con Spotify Connect. Hace falta Spotify conectado en oldeck y, en el teléfono, la app de Spotify abierta o usada hace poco: si no, Spotify no lo muestra como dispositivo. oldeck le responde a la skill por el mismo tema, cifrado, para que Alexa diga si funcionó.
+
+La skill también puede usar oldeck como un teléfono más. Antes de responder pide lo que oldeck ve (volumen, lo que suena, sistema, Discord, LoL, Steam, red, Claude Code, ajustes y todos los botones del panel), así que puedes preguntarle "¿cuánta RAM estoy usando?" o "¿quién está en el canal?". También manda las mismas órdenes que el teléfono, como pulsar un botón, multimedia, volumen, Spotify, test de velocidad, silenciar la llamada o cambiar el tema, y hace las mismas consultas de solo lectura (playlists y letras de Spotify, builds de LoL). También abre carpetas (Descargas, Documentos, Escritorio, Imágenes, Música, Videos) y lleva el panel del teléfono a una página por su nombre, fijándola si se lo pides ("en el oldeck abre la página de Spotify y fíjala"). Si le pides que te muestre algo en el panel, como la letra o una build, lo deja en la ventana de Alexa para leerlo con calma: hasta unos 2.000 caracteres, dos minutos o hasta que la toques. Vaciar la papelera y responder a Claude Code piden confirmación primero. Todo va por el mismo tema cifrado: la respuesta de oldeck viaja comprimida y en partes de menos de 4 KB. ntfy.sh limita cuántos mensajes manda cada IP al día, y cada pregunta gasta uno o dos.
 
 ## Si el teléfono no conecta
 

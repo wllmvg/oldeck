@@ -10,7 +10,7 @@ import { VoicePopup } from "./voice";
 import { fullscreenOnTouch, RotateGate } from "./Orientation";
 import { keepAwake } from "./awake";
 import { Settings } from "./Settings";
-import { AskView } from "./claude";
+import { AskView, ClaudeDonePopup } from "./claude";
 import { catOf, Tile } from "./Tile";
 import { Full, type Ctx } from "./widgets";
 import type { Item, Layout } from "./types";
@@ -38,7 +38,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
   useEffect(() => {
     loadLayout();
   }, [loadLayout]);
-  const { online, live, settings, asks, discord, send, voice } = useAgent(loadLayout, onUnpaired);
+  const { online, live, settings, asks, discord, send, voice, goto, done } = useAgent(loadLayout, onUnpaired);
 
   const say = (msg: string, ok = false) => {
     setToast({ msg, ok });
@@ -74,6 +74,19 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
     // unpinned: back to the page of whatever is in front on the PC now
     if (!next && settings?.followApp) follow();
   };
+  // "Alexa, en el oldeck abre la página de Spotify y fíjala"
+  useEffect(() => {
+    if (!goto || ed.draft) return;
+    const i = shownLayout?.pages.findIndex((p) => p.id === goto.page) ?? -1;
+    if (i < 0) return;
+    setPlugin(null);
+    setShowSettings(false);
+    show(i);
+    if (goto.pin !== undefined) {
+      setPinned(goto.pin);
+      localStorage.setItem(PIN_KEY, goto.pin ? "1" : "0");
+    }
+  }, [goto?.id]);
   // a layout edit can remove the page being shown
   useEffect(() => {
     if (page > count - 1) show(count - 1, false);
@@ -271,6 +284,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
       </nav>
       <LolPopup ctx={ctx} />
       <VoicePopup voice={voice} t={t} />
+      <ClaudeDonePopup done={done} ctx={ctx} />
       <Sheet
         content={sheet}
         back={t.back}

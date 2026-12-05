@@ -1,5 +1,6 @@
-// Claude Code runs this on every permission prompt (see `bun run claude-hooks:on`).
+// Claude Code runs this on every permission prompt and when it stops (see `bun run claude-hooks:on`).
 // It hands the prompt to the oldeck agent and prints the phone's answer; printing nothing lets Claude Code ask on the PC.
+// A stop only tells the agent, which answers at once with nothing to print.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { WAIT_MS } from "./asks";

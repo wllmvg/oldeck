@@ -6,22 +6,26 @@ import { runAction } from "./actions";
 import { randomBytes } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createAsks } from "./asks";
+import { lookingAtClaude } from "./claude";
 import { setAutostart } from "./autostart";
 import { setClaudeHooks } from "./claude-hooks";
 import { createAwayLock } from "./away";
 import { openTarget } from "./actions";
 import { createLive } from "./live";
-import { createSpotify } from "./spotify";
+import { createSpotify, type TransferResult } from "./spotify";
 import { createDiscord } from "./discord";
 import { createSteam } from "./steam";
 import { createOpgg } from "./opgg";
 import { createLol } from "./lol";
 import { WinHelper } from "./win/helper";
+import { noQuickEdit } from "./win/console";
 import { dataDir, loadSettings, savePhoneSettings, type PhoneSettings } from "./config";
 import { loadLayout, saveLayout, type Layout } from "./layout";
 import { Pairing } from "./pairing";
-import { phoneUrl, startServer } from "./server";
-import { listenVoice, loadVoice, voiceSetup } from "./voice";
+import { phoneUrl, startServer, type AgentOptions } from "./server";
+import { listenVoice, loadVoice, replyData, replyVoice, showSearch, voiceSetup } from "./voice";
+import { alexaAnswer } from "./alexa";
+import { createPower } from "./power";
 
 const arg = process.argv[2];
 if (arg === "--autostart-on" || arg === "--autostart-off") {
@@ -42,6 +46,8 @@ if (arg === "--voice-setup") {
   console.log(`Paste these two into the Alexa skill (OLDECK_TOPIC and OLDECK_KEY), then restart oldeck:\n  OLDECK_TOPIC = '${v.topic}'\n  OLDECK_KEY   = '${v.key}'\nThey are saved in ${join(dataDir(), "voice.json")}.`);
   process.exit(0);
 }
+
+noQuickEdit(); // a click in this window must not freeze the agent
 
 const settings = await loadSettings();
 let phoneSettings: PhoneSettings = { followApp: settings.followApp, lockAfter: settings.lockAfter, theme: settings.theme };
@@ -83,7 +89,7 @@ await steam.loaded;
 const discord = createDiscord(settings.port, () => server.publish("all", JSON.stringify({ type: "discord", discord: discord.state() })));
 await discord.loaded;
 const { live, start: startLive } = createLive(helper, settings.weather, spotify, steam, lol);
-const server = startServer({
+const options: AgentOptions = {
   port: settings.port,
   webDir: join(import.meta.dir, "../../dist/web"),
   pairing,
@@ -112,9 +118,19 @@ const server = startServer({
   steam,
   opgg,
   lol,
-  claude: { asks, hookToken, chat: live.chat },
+  claude: {
+    asks,
+    hookToken,
+    chat: live.chat,
+    // you are watching something else: the phones show "Claude terminó"
+    done: (session) => {
+      if (!lookingAtClaude(live.state()?.foreground)) server.publish("all", JSON.stringify({ type: "claudeDone", ...session }));
+    },
+  },
+  goto: (page, pin) => server.publish("all", JSON.stringify({ type: "goto", page, pin })),
   phones: createAwayLock(() => live.lock(), () => phoneSettings.lockAfter * 1000),
-});
+};
+const server = startServer(options);
 let front = "";
 startLive(
   (state) => {
@@ -156,9 +172,49 @@ const url = phoneUrl(settings.port);
 console.log(`\noldeck is running.\n  Phone:   ${url}\n  PIN:     ${pairing.pin}\n  QR page: http://localhost:${settings.port}/pair\n  Editor:  http://localhost:${settings.port}/edit\n  Data:    ${dataDir()}\n`);
 console.log(await QRCode.toString(`${url}/?pin=${pairing.pin}`, { type: "terminal", small: true }));
 
+/** Spotify Connect to the phone or this PC, one retry if the network hiccups, and an answer in time for Alexa (~8 s). */
+const NET_ERROR = /ENOTFOUND|EAI_AGAIN|ECONNRESET|ETIMEDOUT|ECONNREFUSED|fetch failed|Unable to connect/i;
+async function moveMusic(to: "phone" | "pc"): Promise<TransferResult> {
+  const attempt = async (): Promise<TransferResult> => {
+    for (let i = 0; ; i++) {
+      try {
+        return await spotify.transfer(to);
+      } catch (e: any) {
+        console.error(`[spotify] ${e.message}`);
+        if (!NET_ERROR.test(e.message)) return "error";
+        if (i === 1) return "offline";
+        await Bun.sleep(400);
+      }
+    }
+  };
+  return Promise.race([attempt(), Bun.sleep(4500).then(() => "offline" as const)]);
+}
+
 // Alexa's answers pop up on the phones; set up once with `bun run voice:setup`
 const voice = await loadVoice().catch((e) => (console.error(e.message), null));
 if (voice) {
-  listenVoice(voice, (v) => server.publish("all", JSON.stringify({ type: "voice", ...v })));
+  const power = createPower();
+  listenVoice(voice, (v) => {
+    // "apaga / suspende / hiberna el PC": Alexa already asked "¿seguro?"
+    if (v.power) return power.run(v.power);
+    // the skill as one more phone: what oldeck sees, the same commands, the same queries
+    if (v.ask) {
+      const { id } = v.ask;
+      return void alexaAnswer(options, v.ask)
+        .catch((e) => ({ error: e?.message ?? String(e) }))
+        .then((data) => replyData(voice, id, data))
+        .catch((e) => console.error(`voice: ${e.message}`));
+    }
+    // "pasa la canción a mi celular": Spotify Connect moves it; the skill waits to say how it went
+    if (v.music) {
+      const { to, id } = v.music;
+      return void moveMusic(to)
+        .then((result) => replyVoice(voice, id, result))
+        .catch((e) => console.error(`voice: ${e.message}`));
+    }
+    // "mándalo al PC": what Alexa found on the web opens as a page in the browser
+    if (v.search) showSearch(v.search).catch((e) => console.error(`voice: ${e.message}`));
+    else server.publish("all", JSON.stringify({ type: "voice", text: v.text, open: v.open, detail: v.detail }));
+  });
   console.log("Listening for Alexa's answers.");
 }

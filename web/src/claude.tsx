@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { PressResult } from "./agent";
+import type { ClaudeDone, PressResult } from "./agent";
 import type { Strings } from "./i18n";
 import type { Ask, ChatLine, Item, Usage } from "./types";
 import type { Ctx } from "./widgets";
@@ -182,6 +182,31 @@ function Chat({ id, t }: { id: string; t: Strings }) {
         ))
       )}
     </div>
+  );
+}
+
+/** "Claude terminó" over whatever page is open, like LoL's alerts: 7 s, a buzz, a tap closes it. */
+export function ClaudeDonePopup({ done, ctx }: { done: ClaudeDone | null; ctx: Ctx }) {
+  const [shown, setShown] = useState<ClaudeDone | null>(null);
+  useEffect(() => {
+    if (!done) return;
+    setShown(done);
+    navigator.vibrate?.(150);
+    const timer = setTimeout(() => setShown(null), 7000);
+    return () => clearTimeout(timer);
+  }, [done?.id]);
+  if (!shown) return null;
+  const s = ctx.live?.claude?.sessions.find((x) => x.id === shown.sessionId);
+  const title = ctx.t.claudeDone;
+  return (
+    // the LoL alert's look, in its calm green
+    <button className="lol-popup ok" role="status" aria-label={`${title}. ${ctx.t.lolPopupClose}`} onClick={() => setShown(null)}>
+      <i className="ti ti-circle-check" aria-hidden="true" />
+      <span>
+        <b>{title}</b>
+        <small>{[s?.title, shown.project || s?.project].filter(Boolean).join(" · ")}</small>
+      </span>
+    </button>
   );
 }
 
