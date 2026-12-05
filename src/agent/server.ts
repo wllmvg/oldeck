@@ -44,7 +44,7 @@ export interface AgentOptions {
   lol?: Lol;
   claude?: { asks: Asks; hookToken: string; chat: (id: string) => Promise<ChatLine[] | null>; done?: (session: { sessionId: string; project: string }) => void };
   /** tells the phones to bring up a page, and to pin (true) or unpin (false) it */
-  goto?: (pageId: string, pin?: boolean) => void;
+  goto?: (pageId: string | null, pin?: boolean) => void;
   /** changes the screen's brightness */
   brightness?: (b: BrightnessChange) => Promise<void>;
 }
@@ -113,9 +113,12 @@ export async function runCommand(o: AgentOptions, msg: any): Promise<Result | nu
       return item?.action ? attempt(() => o.run(item.action!)) : reply(false, "no-action");
     }
     case "page": {
-      // by name as said aloud ("la de spotify") or by id; pin is optional
+      // by name as said aloud ("la de spotify") or by id; pin is optional. No page: pin or unpin the one shown ("desfíjala")
+      if (msg.pin !== undefined && typeof msg.pin !== "boolean") return reply(false, "bad-request");
+      // the model may send the empty field instead of leaving it out
+      if ((msg.page === undefined || msg.page === null || msg.page === "") && typeof msg.pin === "boolean" && o.goto) return o.goto(null, msg.pin), reply(true);
       const p = findPage(o.getLayout(), msg.page);
-      if (!p || !o.goto || (msg.pin !== undefined && typeof msg.pin !== "boolean")) return reply(false, "no-page");
+      if (!p || !o.goto) return reply(false, "no-page");
       o.goto(p.id, msg.pin);
       return reply(true);
     }

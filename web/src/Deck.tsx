@@ -38,7 +38,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
   useEffect(() => {
     loadLayout();
   }, [loadLayout]);
-  const { online, live, settings, asks, discord, send, voice, goto, done } = useAgent(loadLayout, onUnpaired);
+  const { online, live, settings, asks, discord, send, voice, goto, done, stale } = useAgent(loadLayout, onUnpaired);
 
   const say = (msg: string, ok = false) => {
     setToast({ msg, ok });
@@ -47,6 +47,10 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
   };
   const ed = useEditor(t, say);
   const shownLayout = ed.draft ?? layout; // while editing, the phone shows the draft
+  // the PC was updated: load the new panel, but not while an edit is unsaved
+  useEffect(() => {
+    if (stale && !ed.draft) location.reload();
+  }, [stale, ed.draft]);
 
   const count = shownLayout?.pages.length ?? 1;
   const show = (i: number, animate = true) => {
@@ -77,14 +81,18 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
   // "Alexa, en el oldeck abre la página de Spotify y fíjala"
   useEffect(() => {
     if (!goto || ed.draft) return;
-    const i = shownLayout?.pages.findIndex((p) => p.id === goto.page) ?? -1;
-    if (i < 0) return;
-    setPlugin(null);
-    setShowSettings(false);
-    show(i);
+    if (goto.page) {
+      const i = shownLayout?.pages.findIndex((p) => p.id === goto.page) ?? -1;
+      if (i < 0) return;
+      setPlugin(null);
+      setShowSettings(false);
+      show(i);
+    }
     if (goto.pin !== undefined) {
       setPinned(goto.pin);
       localStorage.setItem(PIN_KEY, goto.pin ? "1" : "0");
+      // "desfíjala" with no page: back to following the PC, like the pin button
+      if (!goto.page && !goto.pin && settings?.followApp) follow();
     }
   }, [goto?.id]);
   // a layout edit can remove the page being shown

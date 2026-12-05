@@ -27,6 +27,7 @@ import { storageFrom, systemFrom, type Live } from "../src/agent/live";
 import { statsFrom, wifiFrom } from "../src/agent/net";
 import { adviceFrom, myChampionFrom, opggRegion, overallFrom, parseOpgg, rivalTagsFrom, rolesFrom } from "../src/agent/opgg";
 import { alertsFrom } from "../web/src/lolAlerts";
+import { newerScript } from "../web/src/agent";
 import { gameFrom, loadingFrom, selectFrom } from "../src/agent/lol";
 import { cpuTempFrom } from "../src/agent/sensors";
 import { parseVolume, startServer } from "../src/agent/server";
@@ -829,6 +830,14 @@ describe("Alexa as one more phone", () => {
     expect(did).toEqual([{ type: "open", target: "shell:Downloads" }]);
   });
 
+  test("the phone sees a rebuilt panel by the script index.html loads", () => {
+    const html = (h: string) => `<head><script type="module" crossorigin src="/assets/index-${h}.js"></script></head>`;
+    const base = "http://192.168.1.5:7420/";
+    expect(newerScript(html("NEW"), "http://192.168.1.5:7420/assets/index-OLD.js", base)).toBe(true);
+    expect(newerScript(html("OLD"), "http://192.168.1.5:7420/assets/index-OLD.js", base)).toBe(false);
+    expect(newerScript("", "http://192.168.1.5:7420/assets/index-OLD.js", base)).toBe(false); // the PC didn't answer
+  });
+
   test("it changes the screen brightness to a level or by a step, and refuses anything else", async () => {
     const got: unknown[] = [];
     const o: any = { brightness: async (b: unknown) => void got.push(b) };
@@ -842,9 +851,9 @@ describe("Alexa as one more phone", () => {
   test("it brings up a page on the phones by its spoken name, and pins it", async () => {
     const went: unknown[] = [];
     const o: any = { getLayout: () => ({ pages: [{ id: "p1", name: "Inicio", items: [] }, { id: "p2", name: "Música", items: [] }] }), goto: (id: string, pin?: boolean) => void went.push([id, pin]) };
-    const r = await alexaAnswer(o, { kind: "hacer", id: "1", cmds: [{ type: "page", page: "musica", pin: true }, { type: "page", page: "p1" }, { type: "page", page: "Juegos" }, { type: "page", page: "Inicio", pin: "sí" }] });
-    expect(r).toEqual([{ ok: true }, { ok: true }, { ok: false, error: "no-page" }, { ok: false, error: "no-page" }]);
-    expect(went).toEqual([["p2", true], ["p1", undefined]]);
+    const r = await alexaAnswer(o, { kind: "hacer", id: "1", cmds: [{ type: "page", page: "musica", pin: true }, { type: "page", page: "p1" }, { type: "page", page: "Juegos" }, { type: "page", page: "Inicio", pin: "sí" }, { type: "page", pin: false }, { type: "page" }, { type: "page", page: "", pin: false }, { type: "page", page: null, pin: true }] });
+    expect(r).toEqual([{ ok: true }, { ok: true }, { ok: false, error: "no-page" }, { ok: false, error: "bad-request" }, { ok: true }, { ok: false, error: "no-page" }, { ok: true }, { ok: true }]);
+    expect(went).toEqual([["p2", true], ["p1", undefined], [null, false], [null, false], [null, true]]);
   });
 
   test("it carries something to read on the panel, cut to size", () => {
