@@ -1,6 +1,7 @@
 import { basename, join, normalize, sep } from "node:path";
 import QRCode from "qrcode";
 import type { Asks } from "./asks";
+import { parseBrightness, type BrightnessChange } from "./brightness";
 import { isCallApp, isCallKey } from "./calls";
 import type { ChatLine } from "./claude";
 import { phoneSettingsProblem, type PhoneSettings } from "./config";
@@ -44,6 +45,8 @@ export interface AgentOptions {
   claude?: { asks: Asks; hookToken: string; chat: (id: string) => Promise<ChatLine[] | null>; done?: (session: { sessionId: string; project: string }) => void };
   /** tells the phones to bring up a page, and to pin (true) or unpin (false) it */
   goto?: (pageId: string, pin?: boolean) => void;
+  /** changes the screen's brightness */
+  brightness?: (b: BrightnessChange) => Promise<void>;
 }
 
 const MAX_LAYOUT_BYTES = 1_000_000;
@@ -119,6 +122,10 @@ export async function runCommand(o: AgentOptions, msg: any): Promise<Result | nu
     case "folder": {
       const target = typeof msg.name === "string" && Object.hasOwn(FOLDERS, msg.name) ? FOLDERS[msg.name] : null;
       return target ? attempt(() => o.run({ type: "open", target })) : reply(false, "bad-request");
+    }
+    case "brightness": {
+      const b = parseBrightness(msg);
+      return b && o.brightness ? attempt(() => o.brightness!(b)) : reply(false, "bad-request");
     }
     case "media":
       if (!o.live || !MEDIA_COMMANDS.includes(msg.command)) return reply(false, "bad-request");

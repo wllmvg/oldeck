@@ -19,6 +19,7 @@ import { addItem, addKey, addTemplatePage, firstFree, minGrid, place, removePage
 import { library, templates } from "../web/src/templates";
 import { COOKIE, LOCK_MAX, LOCK_MIN, MAX_TRIES, Pairing, readCookie } from "../src/agent/pairing";
 import { createPower } from "../src/agent/power";
+import { brightnessScript } from "../src/agent/brightness";
 import { alexaAnswer, alexaAskFrom, alexaState, compact, replyParts } from "../src/agent/alexa";
 import { inflateRawSync } from "node:zlib";
 import { openVoice, SEARCH_MAX_AGE_MS, sealVoice, searchPage, VOICE_MAX_AGE_MS, webLink } from "../src/agent/voice";
@@ -826,6 +827,16 @@ describe("Alexa as one more phone", () => {
     const r = await alexaAnswer(o, { kind: "hacer", id: "1", cmds: [{ type: "folder", name: "downloads" }, { type: "folder", name: "constructor" }, { type: "folder", name: "C:/Windows" }] });
     expect(r).toEqual([{ ok: true }, { ok: false, error: "bad-request" }, { ok: false, error: "bad-request" }]);
     expect(did).toEqual([{ type: "open", target: "shell:Downloads" }]);
+  });
+
+  test("it changes the screen brightness to a level or by a step, and refuses anything else", async () => {
+    const got: unknown[] = [];
+    const o: any = { brightness: async (b: unknown) => void got.push(b) };
+    const bad = [{ level: 101 }, { level: 50, change: 10 }, { change: 0 }, { change: "20" }, { level: 2.5 }, {}];
+    const r = await alexaAnswer(o, { kind: "hacer", id: "1", cmds: [{ type: "brightness", level: 70 }, { type: "brightness", change: -20 }, ...bad.map((b) => ({ type: "brightness", ...b }))] });
+    expect(r).toEqual([{ ok: true }, { ok: true }, ...bad.map(() => ({ ok: false, error: "bad-request" }))]);
+    expect(got).toEqual([{ level: 70 }, { change: -20 }]);
+    expect(brightnessScript({ change: -20 })).toContain("CurrentBrightness + (-20)");
   });
 
   test("it brings up a page on the phones by its spoken name, and pins it", async () => {

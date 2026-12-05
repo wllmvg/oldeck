@@ -26,6 +26,7 @@ import { phoneUrl, startServer, type AgentOptions } from "./server";
 import { listenVoice, loadVoice, replyData, replyVoice, showSearch, voiceSetup } from "./voice";
 import { alexaAnswer } from "./alexa";
 import { createPower } from "./power";
+import { setBrightness } from "./brightness";
 
 const arg = process.argv[2];
 if (arg === "--autostart-on" || arg === "--autostart-off") {
@@ -128,6 +129,7 @@ const options: AgentOptions = {
     },
   },
   goto: (page, pin) => server.publish("all", JSON.stringify({ type: "goto", page, pin })),
+  brightness: setBrightness,
   phones: createAwayLock(() => live.lock(), () => phoneSettings.lockAfter * 1000),
 };
 const server = startServer(options);
