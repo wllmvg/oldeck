@@ -8,12 +8,16 @@ export const SHUTDOWN_DELAY_MS = 60_000;
 
 const ps = (script: string) => spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script], { stdio: "ignore", windowsHide: true });
 
-/** A Windows notification with fixed text (no caller input reaches the script). */
-function toast(title: string, body: string) {
-  ps(`[Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime] > $null
-$x = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)
-$t = $x.GetElementsByTagName('text'); $t.Item(0).AppendChild($x.CreateTextNode('${title}')) > $null; $t.Item(1).AppendChild($x.CreateTextNode('${body}')) > $null
-[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new($x))`).on("error", (e) => console.error(`power: ${e.message}`));
+/** A warning window on top of everything, with fixed text (no caller input reaches the script). A notification would be
+ * hidden by Do Not Disturb. `onCancel` runs if Cancel is pressed; the returned function closes the window. */
+function warn(title: string, body: string, onCancel: () => void): () => void {
+  // ServiceNotification: on top of every window even from this hidden process
+  const p = ps(`Add-Type -AssemblyName System.Windows.Forms
+$r = [System.Windows.Forms.MessageBox]::Show('${body}', '${title}', 'OKCancel', 'Warning', 'Button1', 'ServiceNotification')
+if ($r -eq 'Cancel') { exit 3 }`);
+  p.on("error", (e) => console.error(`power: ${e.message}`));
+  p.on("exit", (code) => code === 3 && onCancel());
+  return () => void p.kill();
 }
 
 const windows = {
@@ -22,30 +26,32 @@ const windows = {
   // SetSuspendState through .NET: rundll32 powrprof would hibernate instead of sleeping whenever hibernation is on
   sleep: () => ps("Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)"),
   hibernate: () => ps("Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Application]::SetSuspendState('Hibernate', $false, $false)"),
-  toast,
+  warn,
 };
 export type PowerSystem = typeof windows;
 
-/** Runs the skill's power orders; a shutdown waits SHUTDOWN_DELAY_MS and "cancel" stops it. */
-export function createPower(sys: Pick<PowerSystem, "shutdown" | "sleep" | "hibernate" | "toast"> = windows, delay = SHUTDOWN_DELAY_MS) {
+/** Runs the skill's power orders; a shutdown waits SHUTDOWN_DELAY_MS and "cancel" (or Cancel on the PC's warning) stops it. */
+export function createPower(sys: Pick<PowerSystem, "shutdown" | "sleep" | "hibernate" | "warn"> = windows, delay = SHUTDOWN_DELAY_MS) {
   let pending: ReturnType<typeof setTimeout> | null = null;
+  let closeWarning: (() => void) | null = null;
   const stop = () => {
     if (!pending) return false;
     clearTimeout(pending);
     pending = null;
+    closeWarning?.();
+    closeWarning = null;
     return true;
   };
   return {
     run(p: Power) {
       console.log(`power: ${p} (asked through Alexa)`);
-      if (p === "cancel") {
-        if (stop()) sys.toast("Apagado cancelado", "El PC sigue encendido.");
-        return;
-      }
+      if (p === "cancel") return void stop(); // Alexa says it; the warning on the PC closes
       stop();
       if (p === "shutdown") {
-        sys.toast("El PC se apaga en 1 minuto", "Guarda lo que tengas abierto. Para cancelar, dile a Alexa: cancela el apagado.");
-        pending = setTimeout(() => ((pending = null), sys.shutdown()), delay);
+        pending = setTimeout(() => ((pending = null), (closeWarning = null), sys.shutdown()), delay);
+        closeWarning = sys.warn("El PC se apaga en 1 minuto", "Guarda lo que tengas abierto. Pulsa Cancelar para no apagarlo, o dile a Alexa: cancela el apagado.", () => {
+          if (stop()) console.log("power: shutdown cancelled on the PC");
+        });
         return;
       }
       // a moment for Alexa to finish speaking and the network to settle

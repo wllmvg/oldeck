@@ -27,6 +27,7 @@ import { listenVoice, loadVoice, replyData, replyVoice, showSearch, voiceSetup }
 import { alexaAnswer } from "./alexa";
 import { createPower } from "./power";
 import { setBrightness } from "./brightness";
+import { setDisplay } from "./display";
 
 const arg = process.argv[2];
 if (arg === "--autostart-on" || arg === "--autostart-off") {
@@ -130,6 +131,7 @@ const options: AgentOptions = {
   },
   goto: (page, pin) => server.publish("all", JSON.stringify({ type: "goto", page, pin })),
   brightness: setBrightness,
+  display: setDisplay,
   phones: createAwayLock(() => live.lock(), () => phoneSettings.lockAfter * 1000),
 };
 const server = startServer(options);

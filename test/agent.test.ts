@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { runAction } from "../src/agent/actions";
 import { callIn, createAsks } from "../src/agent/asks";
 import { createAwayLock } from "../src/agent/away";
-import { chatFrom, describe as describeSession, lookingAtClaude, transcriptTail, usageFrom } from "../src/agent/claude";
+import { chatFrom, describe as describeSession, lookingAtClaude, planLimits, transcriptTail, usageFrom } from "../src/agent/claude";
 import { withHook } from "../src/agent/claude-hooks";
 import { createSpotify, parseAction, parseLrc } from "../src/agent/spotify";
 import { consentApp } from "../src/agent/calls";
@@ -501,8 +501,27 @@ describe("claude code", () => {
       { type: "custom-title", customTitle: "Bug del panel" },
     ].map((o) => JSON.stringify(o));
     expect(chatFrom(lines).map((l) => [l.role, l.text])).toEqual([["user", "/review"], ["user", "arregla el bug"], ["assistant", "Listo."], ["tool", "Bash · bun test"]]);
-    expect(describeSession(lines, [])).toEqual({ title: "Bug del panel", project: "oldeck" });
+    expect(describeSession(lines, [])).toEqual({ title: "Bug del panel", project: "oldeck", app: "", decision: null });
     expect(describeSession(lines.slice(1, 2), []).title).toBe("arregla el bug");
+  });
+  test("the desktop app's closing question waits until you answer it", () => {
+    const wrap = { type: "assistant", entrypoint: "claude-desktop", message: { content: [{ type: "tool_use", name: "mcp__ccd_turn__wrap_up", input: { recap: "r", ask: "¿Lo aplico?", actions: [{ label: "Sí" }, { action: "commit" }] } }] } };
+    const result = { type: "user", message: { content: [{ type: "tool_result", content: "ok" }] } };
+    const reply = { type: "user", message: { content: "Sí" } };
+    const asked = describeSession([wrap, result].map((o) => JSON.stringify(o)), []);
+    expect(asked.app).toBe("claude-desktop");
+    expect(asked.decision).toEqual({ ask: "¿Lo aplico?", options: ["Sí", "commit"] });
+    expect(describeSession([wrap, result, reply].map((o) => JSON.stringify(o)), []).decision).toBeNull();
+  });
+  test("plan limits come from the Claude app's last reading, while it is fresh", async () => {
+    const h = 3_600_000;
+    const now = Date.UTC(2026, 0, 2);
+    const file = join(tmpdir(), `oldeck-plan-${process.pid}.json`);
+    await Bun.write(file, JSON.stringify({ version: 2, samples: [{ t: now - 9 * h, u: { fh: 80, sd: 40 } }, { t: now - h, u: { fh: 12, sd: 55 } }] }));
+    expect(await planLimits(now, now - 2 * h, file)).toEqual({ fiveHour: 12, week: 55, at: now - h });
+    // read before the current window opened: the 5-hour figure is someone else's
+    expect((await planLimits(now, now - 0.5 * h, file))?.fiveHour).toBeNull();
+    expect(await planLimits(now, null, join(tmpdir(), "no-such-oldeck.json"))).toBeNull();
   });
 });
 
@@ -746,24 +765,34 @@ describe("Alexa answers over ntfy", () => {
     // waited in ntfy while the PC was off: never acted on later
     expect(openVoice(sealVoice("", key, Date.now() - VOICE_MAX_AGE_MS - 1000, false, undefined, "shutdown"), key)).toBeNull();
     const did: string[] = [];
-    const sys = { shutdown: () => did.push("shutdown"), sleep: () => did.push("sleep"), hibernate: () => did.push("hibernate"), toast: (t: string) => did.push(`toast ${t}`) };
+    let cancelOnPc = () => {};
+    const sys = {
+      shutdown: () => did.push("shutdown"), sleep: () => did.push("sleep"), hibernate: () => did.push("hibernate"),
+      warn: (t: string, _b: string, onCancel: () => void) => (did.push(`warn ${t}`), (cancelOnPc = onCancel), () => did.push("closed")),
+    };
     const p = createPower(sys as any, 30);
     p.run("shutdown");
     expect(p.waiting).toBe(true);
-    p.run("cancel");
+    p.run("cancel"); // by voice: the warning closes
     await Bun.sleep(60);
-    expect(did).toEqual(["toast El PC se apaga en 1 minuto", "toast Apagado cancelado"]);
+    expect(did).toEqual(["warn El PC se apaga en 1 minuto", "closed"]);
+    p.run("shutdown");
+    cancelOnPc(); // Cancel pressed on the PC
+    await Bun.sleep(60);
+    expect(p.waiting).toBe(false);
+    expect(did.at(-1)).toBe("closed");
     p.run("shutdown");
     await Bun.sleep(60);
     expect(did.at(-1)).toBe("shutdown");
+    const before = did.length;
     // "pasa la canción a mi celular": a valid id only; our own replies are never taken as orders
     const key2 = Buffer.alloc(32, 7);
     expect(openVoice(sealVoice("", key2, Date.now(), false, undefined, undefined, { m: "phone", q: "a1b2c3" }), key2)?.music).toEqual({ to: "phone", id: "a1b2c3" });
     expect(openVoice(sealVoice("", key2, Date.now(), false, undefined, undefined, { m: "tv", q: "a1b2c3" }), key2)?.music).toBeNull();
     expect(openVoice(sealVoice("", key2, Date.now(), false, undefined, undefined, { m: "pc", q: "../x" }), key2)?.music).toBeNull();
     expect(openVoice(sealVoice("ok", key2, Date.now(), false, undefined, undefined, { r: "a1b2c3" }), key2)).toBeNull();
-    p.run("cancel"); // nothing waiting: no notice
-    expect(did.length).toBe(4); // Alexa stopped listening
+    p.run("cancel"); // nothing waiting: nothing to close
+    expect(did.length).toBe(before);
   });
 
   test("a search from Alexa: only web links, kept up to 12 h for the PC, shown escaped", () => {
@@ -836,6 +865,14 @@ describe("Alexa as one more phone", () => {
     expect(newerScript(html("NEW"), "http://192.168.1.5:7420/assets/index-OLD.js", base)).toBe(true);
     expect(newerScript(html("OLD"), "http://192.168.1.5:7420/assets/index-OLD.js", base)).toBe(false);
     expect(newerScript("", "http://192.168.1.5:7420/assets/index-OLD.js", base)).toBe(false); // the PC didn't answer
+  });
+
+  test("it sends the image to the PC, the TV or both, and nothing else", async () => {
+    const got: unknown[] = [];
+    const o: any = { display: async (m: unknown) => void got.push(m) };
+    const r = await alexaAnswer(o, { kind: "hacer", id: "1", cmds: [{ type: "display", mode: "tv" }, { type: "display", mode: "pc" }, { type: "display", mode: "constructor" }, { type: "display" }] });
+    expect(r).toEqual([{ ok: true }, { ok: true }, { ok: false, error: "bad-request" }, { ok: false, error: "bad-request" }]);
+    expect(got).toEqual(["tv", "pc"]);
   });
 
   test("it changes the screen brightness to a level or by a step, and refuses anything else", async () => {

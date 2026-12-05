@@ -10,7 +10,7 @@ export interface Me {
 }
 export type { AudioSession, LiveState, MediaInfo } from "../../src/agent/live";
 export type { PhoneSettings } from "../../src/agent/config";
-export type { ChatLine, ClaudeSummary, Usage } from "../../src/agent/claude";
+export type { ChatLine, ClaudeSummary, SessionInfo, Usage } from "../../src/agent/claude";
 export type { Ask } from "../../src/agent/asks";
 export type { DiscordMember, DiscordState } from "../../src/agent/discord";
 export type { SteamDownload, SteamFriend, SteamState } from "../../src/agent/steam";

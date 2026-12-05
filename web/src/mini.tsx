@@ -94,10 +94,8 @@ export function Mini({ item, ctx }: { item: Item; ctx: Ctx }): ReactNode {
       return <Stat icon="world" value={n === null || n === undefined ? "—" : `${Math.round(n)}`} label="ms" />;
     }
     case "claude": {
-      const b = live?.claude?.usage.block;
-      if (!b) return null;
-      const used = (Date.now() - b.start) / (b.resetAt - b.start);
-      return <Ring value={used} label="5 h" warn={2} />;
+      const pct = live?.claude?.usage.limits?.fiveHour;
+      return pct == null ? null : <Ring value={pct / 100} label="5 h" warn={0.9} />;
     }
     case "nowplaying": {
       const art = live?.media?.art;

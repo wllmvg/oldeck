@@ -1,34 +1,56 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ClaudeDone, PressResult } from "./agent";
 import type { Strings } from "./i18n";
-import type { Ask, ChatLine, Item, Usage } from "./types";
+import type { Ask, ChatLine, Item, SessionInfo, Usage } from "./types";
 import type { Ctx } from "./widgets";
 
 const CHAT_EVERY_MS = 2000;
-const compact = (locale: string, n: number) => n.toLocaleString(locale, { notation: "compact", maximumFractionDigits: 1 });
+const DAY = 86_400_000;
 const time = (locale: string, ms: number) => new Date(ms).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
-function inTime(ms: number) {
-  const m = Math.max(0, Math.round(ms / 60_000));
-  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+function ago(ms: number) {
+  const m = Math.max(1, Math.round(ms / 60_000));
+  return m >= 60 ? `${Math.round(m / 60)} h` : `${m} min`;
 }
 
-function Window({ usage, ctx, now }: { usage: Usage; ctx: Ctx; now: number }) {
-  const { t, locale } = ctx;
-  const b = usage.block;
-  if (!b) return <p className="w-sub">{t.noWindow}</p>;
-  const left = (b.resetAt - now) / (b.resetAt - b.start);
+/** The app the session runs in, by its own icon. */
+function AppIcon({ app }: { app: string }) {
+  if (app === "claude-desktop")
+    return (
+      <svg className="cl-app claude" viewBox="0 0 24 24" role="img" aria-label="Claude">
+        {Array.from({ length: 12 }, (_, i) => (
+          <rect key={i} x="11" y="1.5" width="2" height="9.5" rx="1" transform={`rotate(${i * 30} 12 12)`} />
+        ))}
+      </svg>
+    );
+  const vscode = app.includes("vscode");
+  return <i className={`cl-app ti ti-${vscode ? "brand-vscode" : "terminal-2"}`} role="img" aria-label={vscode ? "VS Code" : "Terminal"} />;
+}
+
+function Limit({ label, pct, sub }: { label: string; pct: number | null; sub?: string }) {
   return (
-    <div className="cl-window">
-      <span className="w-value">{compact(locale, b.tokens)}</span>
-      <small className="w-sub">
-        {t.tokens} · {b.messages} {t.messages}
-      </small>
-      <span className="meter-bar" role="meter" aria-label={t.claudeWindow} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((1 - left) * 100)}>
-        <span style={{ width: `${Math.round((1 - left) * 100)}%` }} />
+    <div className="cl-limit">
+      <span>
+        {label}
+        <b>{pct === null ? "—" : `${Math.round(pct)}%`}</b>
       </span>
-      <small className="w-sub">
-        {t.resetsAt} {time(locale, b.resetAt)} · {t.resetsIn} {inTime(b.resetAt - now)}
-      </small>
+      <span className="meter-bar" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? undefined}>
+        <span style={{ width: `${pct ?? 0}%` }} data-hot={pct !== null && pct >= 90 ? "" : undefined} />
+      </span>
+      {sub && <small>{sub}</small>}
+    </div>
+  );
+}
+
+/** The plan's two limits, as the Claude app last read them. */
+function Limits({ usage, ctx, now }: { usage: Usage; ctx: Ctx; now: number }) {
+  const { t, locale } = ctx;
+  const l = usage.limits;
+  const b = usage.block;
+  return (
+    <div className="cl-limits">
+      <Limit label={t.limit5h} pct={l?.fiveHour ?? null} sub={b ? `${t.resetsAt} ${time(locale, b.resetAt)}` : undefined} />
+      <Limit label={t.limitWeek} pct={l?.week ?? null} />
+      <small className="cl-read">{l ? t.readAgo(ago(now - l.at)) : t.noReading}</small>
     </div>
   );
 }
@@ -37,11 +59,13 @@ export function ClaudeGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
   const c = ctx.live?.claude;
   const asks = ctx.asks;
   const { t, locale } = ctx;
-  const b = c?.usage.block;
-  // one card per session, the ones waiting on you first; a narrow widget fits fewer
-  const fit = Math.min(3, Math.max(1, Math.floor((item.w ?? 1) / 2)));
+  const now = Date.now();
   const askOf = (id: string) => asks.find((a) => a.sessionId === id);
-  const sessions = [...(c?.sessions ?? [])].sort((x, y) => Number(!!askOf(y.id)) - Number(!!askOf(x.id))).slice(0, fit);
+  // a question left more than a day ago is not waiting on anyone any more
+  const decisionOf = (s: SessionInfo) => (s.decision && now - s.updated < DAY ? s.decision : null);
+  const rank = (s: SessionInfo) => (askOf(s.id) ? 3 : decisionOf(s) ? 2 : s.active ? 1 : 0);
+  const sessions = [...(c?.sessions ?? [])].sort((x, y) => rank(y) - rank(x));
+  const waiting = sessions.filter((s) => rank(s) >= 2).length;
   const answer = (id: string, behavior: "allow" | "deny") => ctx.send({ type: "claude.answer", id, behavior });
   return (
     <>
@@ -49,54 +73,74 @@ export function ClaudeGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
         <span>
           <i className={`ti ti-${item.icon}`} aria-hidden="true" />
           {item.label}
-          {c && ` · ${c.sessions.length} ${t.sessionsTitle.toLowerCase()}`}
         </span>
-        {asks.length > 0 ? (
-          <span className="w-live">● {t.waiting}</span>
-        ) : (
-          b && (
-            <span>
-              {compact(locale, b.tokens)} {t.tokens} · {t.resetsAt.toLowerCase()} {time(locale, b.resetAt)}
-            </span>
-          )
-        )}
+        {waiting > 0 && <span className="w-live">● {t.waiting}</span>}
       </span>
       {!c ? (
         <span className="w-sub">{t.loading}</span>
-      ) : sessions.length === 0 ? (
-        <span className="w-sub">{t.noSessions}</span>
       ) : (
-        <div className="cl-cards" style={{ gridTemplateColumns: `repeat(${fit}, 1fr)` }}>
-          {sessions.map((s) => {
-            const ask = askOf(s.id);
-            return (
-              <div key={s.id} className="cl-card">
-                <h4>
-                  <i className="ti ti-folder" aria-hidden="true" />
-                  {s.project}
-                </h4>
-                <span className={`cl-pill ${ask ? "wait" : s.active ? "work" : "idle"}`}>
-                  <i className={`ti ti-${ask ? "hand-stop" : s.active ? "loader-2" : "player-pause"}`} aria-hidden="true" />
-                  {ask ? t.waiting : s.active ? t.working : t.idle}
-                </span>
-                <p>{s.title}</p>
-                {ask && <code>{ask.questions?.[0]?.question ?? ask.detail}</code>}
-                {s.active && !ask && <span className="cl-shimmer" aria-hidden="true" />}
-                {ask && !ask.questions && (
-                  <div className="cl-acts">
-                    <button className="btn primary" onClick={() => answer(ask.id, "allow")}>
-                      <i className="ti ti-check" aria-hidden="true" />
-                      {t.allow}
-                    </button>
-                    <button className="btn" onClick={() => answer(ask.id, "deny")}>
-                      <i className="ti ti-x" aria-hidden="true" />
-                      {t.deny}
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
+        <div className="cl-glance">
+          <Limits usage={c.usage} ctx={ctx} now={now} />
+          {sessions.length === 0 ? (
+            <p className="w-sub">{t.noSessions}</p>
+          ) : (
+            <ul className="cl-rows">
+              {sessions.map((s) => {
+                const ask = askOf(s.id);
+                const decision = ask ? null : decisionOf(s);
+                const state = ask || decision ? "wait" : s.active ? "work" : "idle";
+                return (
+                  <li key={s.id} className={`cl-row ${state}`}>
+                    <AppIcon app={s.app} />
+                    <span className="cl-row-text">
+                      <b>{s.title || s.project}</b>
+                      <small>
+                        {s.project} · {new Date(s.updated).toLocaleString(locale, { weekday: "short", hour: "numeric", minute: "2-digit" })}
+                      </small>
+                    </span>
+                    {state !== "idle" && (
+                      <span className={`cl-pill ${state}`}>
+                        <i className={`ti ti-${state === "wait" ? "hand-stop" : "loader-2"}`} aria-hidden="true" />
+                        {ask ? t.waiting : decision ? t.decision : t.working}
+                      </span>
+                    )}
+                    {ask && (
+                      <div className="cl-more">
+                        <code>{ask.questions?.[0]?.question ?? ask.detail}</code>
+                        {!ask.questions && (
+                          <div className="cl-acts">
+                            <button className="btn primary" onClick={() => answer(ask.id, "allow")}>
+                              <i className="ti ti-check" aria-hidden="true" />
+                              {t.allow}
+                            </button>
+                            <button className="btn" onClick={() => answer(ask.id, "deny")}>
+                              <i className="ti ti-x" aria-hidden="true" />
+                              {t.deny}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {decision && (
+                      <div className="cl-more">
+                        <p>{decision.ask}</p>
+                        <div className="cl-opts">
+                          {decision.options.map((o) => (
+                            <span key={o}>{o}</span>
+                          ))}
+                          <small>
+                            <i className="ti ti-device-desktop" aria-hidden="true" />
+                            {t.decisionOnPc}
+                          </small>
+                        </div>
+                      </div>
+                    )}
+                    {s.active && !ask && !decision && <span className="cl-shimmer" aria-hidden="true" />}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
       )}
     </>
@@ -114,16 +158,14 @@ export function ClaudeFull({ ctx }: { ctx: Ctx }) {
     <div className="cl-full">
       <section className="cl-usage" aria-label={t.claudeWindow}>
         <h2>{t.claudeWindow}</h2>
-        <Window usage={c.usage} ctx={ctx} now={Date.now()} />
-        <p className="w-sub">
-          {t.week}: {compact(locale, c.usage.week.tokens)} {t.tokens} · {c.usage.week.messages} {t.messages}
-        </p>
-        <p className="w-sub hint">{t.estimateNote}</p>
+        <Limits usage={c.usage} ctx={ctx} now={Date.now()} />
+        <p className="w-sub hint">{t.limitsNote}</p>
       </section>
       <nav className="cl-sessions" aria-label={t.sessionsTitle}>
         {c.sessions.length === 0 && <p className="w-sub">{t.noSessions}</p>}
         {c.sessions.map((s) => (
           <button key={s.id} className={s.id === id ? "on" : ""} aria-current={s.id === id ? "true" : undefined} onClick={() => setPicked(s.id)}>
+            <AppIcon app={s.app} />
             <span className={`cl-dot ${asks.some((a) => a.sessionId === s.id) ? "ask" : s.active ? "on" : ""}`} aria-hidden="true" />
             <span>
               <b>{s.title || s.project}</b>

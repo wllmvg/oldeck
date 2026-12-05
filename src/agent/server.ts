@@ -2,6 +2,7 @@ import { basename, join, normalize, sep } from "node:path";
 import QRCode from "qrcode";
 import type { Asks } from "./asks";
 import { parseBrightness, type BrightnessChange } from "./brightness";
+import { isDisplayMode, type DisplayMode } from "./display";
 import { isCallApp, isCallKey } from "./calls";
 import type { ChatLine } from "./claude";
 import { phoneSettingsProblem, type PhoneSettings } from "./config";
@@ -47,6 +48,8 @@ export interface AgentOptions {
   goto?: (pageId: string | null, pin?: boolean) => void;
   /** changes the screen's brightness */
   brightness?: (b: BrightnessChange) => Promise<void>;
+  /** sends the image to the PC's screen, the TV, or both */
+  display?: (mode: DisplayMode) => Promise<void>;
 }
 
 const MAX_LAYOUT_BYTES = 1_000_000;
@@ -130,6 +133,8 @@ export async function runCommand(o: AgentOptions, msg: any): Promise<Result | nu
       const b = parseBrightness(msg);
       return b && o.brightness ? attempt(() => o.brightness!(b)) : reply(false, "bad-request");
     }
+    case "display":
+      return isDisplayMode(msg.mode) && o.display ? attempt(() => o.display!(msg.mode)) : reply(false, "bad-request");
     case "media":
       if (!o.live || !MEDIA_COMMANDS.includes(msg.command)) return reply(false, "bad-request");
       return attempt(() => o.live!.media(msg.command));
