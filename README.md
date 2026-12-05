@@ -1,22 +1,26 @@
 <div align="center">
 
-# oldeck
+<img src="docs/media/icon.svg" width="112" height="112" alt="Icono de oldeck">
+
+<h1>oldeck</h1>
 
 **Tu teléfono viejo, convertido en el panel de control de tu PC con Windows.**
 
-Atajos, música, el estado del PC, Claude Code y tu partida de League of Legends, a un toque y sin cambiar de ventana.
-Sin app, sin cuenta, sin nube: el teléfono solo abre una página en tu Wi‑Fi.
-
+[![versión 0.1](https://img.shields.io/badge/versión-0.1-22d3ee?style=flat-square)](package.json)
+[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-6c5ce7?style=flat-square)](LICENSE)
 [![Windows 10 y 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0b8ba1?style=flat-square)](#instalación)
 [![Bun 1.4+](https://img.shields.io/badge/Bun-1.4%2B-f5a742?style=flat-square)](https://bun.sh)
-[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-6c5ce7?style=flat-square)](LICENSE)
 [![100 % local](https://img.shields.io/badge/100%25-local-2f8a5c?style=flat-square)](#tuyo-y-local)
+
+**[Página web](https://wllmvg.github.io/oldeck/)** · **[Instalar](#instalación)** · **[Funciones](#funciones)** · **[Claude Code](#claude-code)** · **[Problemas](#si-el-teléfono-no-conecta)**
 
 <img src="docs/media/tour.gif" alt="El panel de oldeck en un teléfono: Inicio con anillos de RAM y CPU, la página Monitor, la hoja de Sistema, la partida de League of Legends y el mezclador de volumen" width="844">
 
-[Funciones](#funciones) · [Ligero](#ligero-de-verdad) · [Instalación](#instalación) · [Personalizar](#personaliza-tu-panel) · [Claude Code](#claude-code) · [Problemas](#si-el-teléfono-no-conecta)
-
 </div>
+
+Convierte un teléfono o tablet viejo en un panel de control para tu PC: atajos, música, el estado del PC, Claude Code y tu partida de League of Legends, a un toque y sin cambiar de ventana. **Funciona en el navegador del teléfono, así que sirve cualquier Android, iPhone o iPad.** oldeck es un programa pequeño que corre en tu PC y sirve el panel por tu Wi‑Fi: sin app en el teléfono, sin cuenta y sin nube.
+
+> **Estado:** versión temprana (0.x). Funciona en Windows 10 y 11; no hay instalador firmado, se arranca con [Bun](https://bun.sh) desde el código (ver [Instalación](#instalación)).
 
 ---
 

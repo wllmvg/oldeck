@@ -68,17 +68,18 @@
       <div class="phone" aria-hidden="true">
         <div class="status"><b>mi-pc</b><span data-i18n="home">Inicio</span></div>
         <div class="deck">
-          <div class="wd np"><span class="art"></span><span class="np-t"><small><svg class="i"><use href="assets/icons.svg#music"/></svg><span data-i18n="playing">Sonando</span></small><b id="ph-track">Lofi beats · Chillhop</b></span></div>
-          <div class="k ai long"><span class="face"><svg class="i"><use href="assets/icons.svg#f-sparkles"/></svg></span><span>Claude</span></div>
-          <div class="wd ring" style="--v:.61"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42"/><circle class="fill" cx="50" cy="50" r="42"/></svg><span><b>61%</b><small>RAM</small></span></div>
-          <div class="wd ring" style="--v:.23"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42"/><circle class="fill" cx="50" cy="50" r="42"/></svg><span><b>23%</b><small>CPU</small></span></div>
-          <div class="k game"><span class="face"><svg class="i"><use href="assets/icons.svg#f-video"/></svg></span><span>Clip 30 s</span></div>
-          <div class="k sys"><span class="face"><svg class="i"><use href="assets/icons.svg#f-settings"/></svg></span><span data-i18n="kSettings">Ajustes</span></div>
-          <div class="k"><span class="face"><svg class="i"><use href="assets/icons.svg#f-folder"/></svg></span><span data-i18n="kFiles">Archivos</span></div>
-          <div class="k med"><span class="face"><svg class="i"><use href="assets/icons.svg#f-player-skip-back"/></svg></span><span data-i18n="kPrev">Anterior</span></div>
-          <div class="k med"><span class="face"><svg class="i"><use href="assets/icons.svg#f-player-play"/></svg></span><span>Play</span></div>
-          <div class="k med" id="ph-next"><span class="face"><svg class="i"><use href="assets/icons.svg#f-player-skip-forward"/></svg></span><span data-i18n="kNext">Siguiente</span></div>
-          <div class="k med"><span class="face"><svg class="i"><use href="assets/icons.svg#volume"/></svg></span><span>Vol +</span></div>
+          <div class="wd clock" style="grid-area:1 / 1 / span 1 / span 2"><small><span>Bogotá</span><span data-i18n="clockDate">sáb, 5 dic</span></small><span class="flip"><i>1</i><i>5</i><u>:</u><i>5</i><i>2</i></span></div>
+          <div class="k " style="grid-area:2 / 1 / span 1 / span 1"><svg class="i"><use href="assets/icons.svg#f-folder"/></svg><span data-i18n="kFiles">Archivos</span></div>
+          <div class="k " style="grid-area:3 / 1 / span 1 / span 1"><svg class="i"><use href="assets/icons.svg#world"/></svg><span data-i18n="kBrowser">Navegador</span></div>
+          <div class="k ai long" style="grid-area:2 / 2 / span 2 / span 1"><svg class="i"><use href="assets/icons.svg#f-sparkles"/></svg><span>Claude</span></div>
+          <div class="wd np" style="grid-area:1 / 3 / span 3 / span 3"><span class="art"></span><small><svg class="i"><use href="assets/icons.svg#music"/></svg><span data-i18n="playing">Sonando</span></small><b id="ph-track">Lofi beats · Chillhop</b><span class="ctl"><svg class="i"><use href="assets/icons.svg#player-skip-back"/></svg><span class="play"><svg class="i"><use href="assets/icons.svg#f-player-play"/></svg></span><svg class="i" id="ph-next"><use href="assets/icons.svg#player-skip-forward"/></svg></span></div>
+          <div class="wd vol" style="grid-area:1 / 6 / span 1 / span 2"><small><svg class="i"><use href="assets/icons.svg#volume"/></svg><span data-i18n="kVolume">Volumen</span></small><p><span data-i18n="kMaster">General</span><b>80%</b><i style="--v:80%"></i></p><p class="spot"><span>Spotify</span><b>100%</b><i style="--v:100%"></i></p></div>
+          <div class="k sys" style="grid-area:1 / 8 / span 1 / span 1"><svg class="i"><use href="assets/icons.svg#gauge"/></svg><span data-i18n="kTasks">Tareas</span></div>
+          <div class="k game long" style="grid-area:2 / 6 / span 2 / span 1"><svg class="i"><use href="assets/icons.svg#f-video"/></svg><span>Clip 30 s</span></div>
+          <div class="wd gauge" style="grid-area:2 / 7 / span 1 / span 1;--v:0.76;--hue:#fb8b4b"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42"/><circle class="fill" cx="50" cy="50" r="42"/></svg><span><b>76%</b><small>12/16 GB</small></span><em>RAM</em></div>
+          <div class="wd gauge" style="grid-area:2 / 8 / span 1 / span 1;--v:0.1;--hue:#f5c542"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42"/><circle class="fill" cx="50" cy="50" r="42"/></svg><span><b>10%</b></span><em>CPU</em></div>
+          <div class="wd gauge" style="grid-area:3 / 7 / span 1 / span 1;--v:0.91;--hue:#f26d6d"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42"/><circle class="fill" cx="50" cy="50" r="42"/></svg><span><b>91%</b><small>C: 431 GB</small></span><em data-i18n="kDisk">Disco</em></div>
+          <div class="k sys" style="grid-area:3 / 8 / span 1 / span 1"><svg class="i"><use href="assets/icons.svg#f-settings"/></svg><span data-i18n="kSettings">Ajustes</span></div>
         </div>
         <div class="dots"><i class="on"></i><i></i><i></i><i></i></div>
         <p class="ok" id="ph-ok"><svg class="i"><use href="assets/icons.svg#check"/></svg><span data-i18n="done">Hecho</span></p>

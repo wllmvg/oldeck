@@ -15,7 +15,7 @@ const EN = {
   factWin: "Windows 10 and 11", factPhone: "Any phone with a browser", factLocal: "No app, no account, no cloud", factLight: "Light: about 180 MB of RAM and no mobile data",
   raceLabel: "Animated comparison",
   beforeCap: "Without oldeck: skipping a song while you code", afterCap: "With oldeck: the same thing on the phone",
-  home: "Home", playing: "Now playing", kSnip: "Snip", kFiles: "Files", kSettings: "Settings", kPrev: "Previous", kNext: "Next", done: "Done",
+  home: "Home", playing: "Now playing", kSnip: "Snip", kFiles: "Files", kSettings: "Settings", kBrowser: "Browser", kTasks: "Tasks", kVolume: "Volume", kMaster: "Master", kDisk: "Disk", clockDate: "Sat, Dec 5", done: "Done",
   sample: "Simulation with sample data.",
   howTitle: "Three steps and the phone is your panel",
   howLead: "A small program runs on your PC. The phone just opens a web page on your Wi‑Fi: nothing to install on it.",
