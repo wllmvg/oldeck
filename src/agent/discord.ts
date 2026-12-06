@@ -89,6 +89,19 @@ export function memberFrom(v: any): DiscordMember {
 
 export type Discord = ReturnType<typeof createDiscord>;
 
+/** "blitz" finds "Blitz AD": case, accents and spaces don't count; an exact name wins over a partial one. */
+export function findGuild<T extends { name: string }>(guilds: T[], wanted: string): T | null {
+  const norm = (v: string) => v.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const w = norm(wanted);
+  if (!w) return null;
+  return guilds.find((g) => norm(g.name) === w) ?? guilds.find((g) => norm(g.name).includes(w)) ?? null;
+}
+
+/** The voice channel to join: the one with the most people, else the first. */
+export function pickVoiceChannel<T extends { people: number }>(channels: T[]): T | null {
+  return channels.reduce<T | null>((best, c) => (!best || c.people > best.people ? c : best), null);
+}
+
 /** Talks to the Discord app on this PC over its local RPC pipe: the voice channel you are in, who speaks, mute and deafen. */
 export function createDiscord(port: number, onChange: () => void) {
   let saved: Saved = {};
@@ -325,6 +338,31 @@ export function createDiscord(port: number, onChange: () => void) {
       close();
       saved = { clientId: saved.clientId, clientSecret: saved.clientSecret };
       await save();
+    },
+
+    /** Joins a voice channel of the server with that name (where your friends are, if any). */
+    async join(server: string): Promise<{ guild: string; channel: string }> {
+      if (!canControl()) throw new Error("no-discord");
+      const guilds: { id: string; name: string }[] = (await send("GET_GUILDS"))?.guilds ?? [];
+      const g = findGuild(guilds, server);
+      if (!g) throw new Error("no-server");
+      const all: { id: string; name: string; type: number }[] = (await send("GET_CHANNELS", { guild_id: g.id }))?.channels ?? [];
+      const voiceChannels = await Promise.all(
+        all
+          .filter((c) => c.type === 2) // GUILD_VOICE
+          .map(async (c) => ({ ...c, people: (await send("GET_CHANNEL", { channel_id: c.id }).catch(() => null))?.voice_states?.length ?? 0 })),
+      );
+      const c = pickVoiceChannel(voiceChannels);
+      if (!c) throw new Error("no-voice-channel");
+      await send("SELECT_VOICE_CHANNEL", { channel_id: c.id, force: true });
+      return { guild: g.name, channel: c.name };
+    },
+
+    /** Leaves the voice channel you are in. */
+    async leave(): Promise<void> {
+      if (!canControl()) throw new Error("no-discord");
+      if (!channel) throw new Error("no-call");
+      await send("SELECT_VOICE_CHANNEL", { channel_id: null, force: true });
     },
 
     /** Toggles mute or deafen inside Discord; false when that needs the shortcut instead. */

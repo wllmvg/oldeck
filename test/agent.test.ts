@@ -9,7 +9,8 @@ import { chatFrom, describe as describeSession, lookingAtClaude, transcriptTail,
 import { withHook } from "../src/agent/claude-hooks";
 import { createSpotify, parseAction, parseLrc } from "../src/agent/spotify";
 import { consentApp } from "../src/agent/calls";
-import { decodeFrames, encodeFrame, isDiscordId, memberFrom } from "../src/agent/discord";
+import { iconLinks } from "../src/agent/icons";
+import { decodeFrames, encodeFrame, findGuild, isDiscordId, memberFrom, pickVoiceChannel } from "../src/agent/discord";
 import { downloadFrom, friendsFrom, parseVdf } from "../src/agent/steam";
 import type { PhoneSettings } from "../src/agent/config";
 import { hostAllowed, lanAddresses } from "../src/agent/guard";
@@ -554,6 +555,23 @@ describe("discord", () => {
     const rest = decodeFrames(Buffer.concat([first.rest, both.subarray(20)]));
     expect(rest.frames).toEqual([{ op: 3, data: { b: "ñ" } }]);
     expect(rest.rest.length).toBe(0);
+  });
+  test("a site's icon: vector first, then the touch icon, then the biggest, then favicon.ico", () => {
+    const html = `<link rel="icon" href="/16.png" sizes="16x16"><link rel="shortcut icon" href="/64.png" sizes="64x64">
+      <link rel="apple-touch-icon" href="https://cdn.x.com/touch.png"><link rel="stylesheet" href="/a.css"><link rel="icon" type="image/svg+xml" href="logo.svg?a=1&amp;b=2">`;
+    expect(iconLinks(html, "https://x.com/app/")).toEqual(["https://x.com/app/logo.svg?a=1&b=2", "https://cdn.x.com/touch.png", "https://x.com/64.png", "https://x.com/16.png", "https://x.com/apple-touch-icon.png", "https://x.com/favicon.ico"]);
+    expect(iconLinks("", "https://x.com/a")).toEqual(["https://x.com/apple-touch-icon.png", "https://x.com/favicon.ico"]);
+  });
+  test("\"conéctame a Blitz\" finds the server and the channel with people", () => {
+    const guilds = [{ name: "Blitz AD" }, { name: "Blitz" }, { name: "Música Ñandú" }];
+    expect(findGuild(guilds, "blitz")?.name).toBe("Blitz"); // the exact name first
+    expect(findGuild(guilds, "blitz ad")?.name).toBe("Blitz AD");
+    expect(findGuild(guilds, "musica nandu")?.name).toBe("Música Ñandú");
+    expect(findGuild(guilds, "  ")).toBeNull();
+    expect(findGuild(guilds, "valorant")).toBeNull();
+    expect(pickVoiceChannel([{ name: "General", people: 0 }, { name: "Ranked", people: 3 }, { name: "AFK", people: 1 }])?.name).toBe("Ranked");
+    expect(pickVoiceChannel([{ name: "General", people: 0 }, { name: "Otro", people: 0 }])?.name).toBe("General");
+    expect(pickVoiceChannel([])).toBeNull();
   });
   test("a voice state becomes a call member", () => {
     const m = memberFrom({ nick: "", user: { id: "80351110224678912", username: "nelly", global_name: "Nelly", avatar: "abc" }, voice_state: { self_mute: true, deaf: false } });

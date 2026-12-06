@@ -10,6 +10,7 @@ import { phoneSettingsProblem, type PhoneSettings } from "./config";
 import { hostAllowed, isLoopback, lanAddresses } from "./guard";
 import { MEDIA_COMMANDS } from "./keys";
 import { findItem, type Action, type Layout } from "./layout";
+import type { Icon } from "./icons";
 import type { Live, VolumeChange, VolumeTarget } from "./live";
 import { COOKIE, readCookie, type Pairing } from "./pairing";
 import { isClientId, parseAction, type Spotify } from "./spotify";
@@ -49,6 +50,8 @@ export interface AgentOptions {
   goto?: (pageId: string | null, pin?: boolean) => void;
   /** changes the screen's brightness */
   brightness?: (b: BrightnessChange) => Promise<void>;
+  /** the real icon of what a key opens */
+  icon?: (target: string) => Promise<Icon | null>;
   /** sends the image to the PC's screen, the TV, or both */
   display?: (mode: DisplayMode) => Promise<void>;
   /** a shutdown Alexa ordered: when it happens, and the phone's Cancel */
@@ -163,6 +166,14 @@ export async function runCommand(o: AgentOptions, msg: any): Promise<Result | nu
         if (msg.app === "discord" && (await o.discord?.toggle(msg.what === "deafen" ? "deaf" : "mute"))) return;
         if (!(await o.live!.callMute(msg.app, msg.what))) throw new Error("no-call");
       });
+    case "discord.join":
+      // "conéctame a Blitz": a voice channel of that server, by name
+      if (typeof msg.server !== "string" || !msg.server.trim() || msg.server.length > 100) return reply(false, "bad-request");
+      if (!o.discord) return reply(false, "no-discord");
+      return attempt(async () => void (await o.discord!.join(msg.server)));
+    case "discord.leave":
+      if (!o.discord) return reply(false, "no-discord");
+      return attempt(() => o.discord!.leave());
     case "emptybin":
       if (!o.live) return reply(false, "bad-request");
       return attempt(() => o.live!.emptyBin());
@@ -339,6 +350,12 @@ export function startServer(o: AgentOptions) {
           const art = o.live?.art();
           // the URL carries a version, so a cover can be cached for good
           return art ? new Response(art.bytes, { headers: { "content-type": art.type, "cache-control": "private, max-age=86400" } }) : json({ error: "no-art" }, 404);
+        }
+        if (path === "/api/icon") {
+          // a key that opens an app or a site wears that app's or site's own icon
+          const item = findItem(o.getLayout(), new URL(req.url).searchParams.get("item") ?? "");
+          const icon = item?.action?.type === "open" ? await o.icon?.(item.action.target) : null;
+          return icon ? new Response(icon.bytes, { headers: { "content-type": icon.type, "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff" } }) : json({ error: "no-icon" }, 404);
         }
         const answer = await runQuery(o, path, new URL(req.url).searchParams);
         if (answer) return answer;

@@ -27,6 +27,7 @@ import { listenVoice, loadVoice, replyData, replyVoice, showSearch, voiceSetup }
 import { alexaAnswer } from "./alexa";
 import { createPower } from "./power";
 import { setBrightness } from "./brightness";
+import { createIcons } from "./icons";
 import { setDisplay } from "./display";
 
 const arg = process.argv[2];
@@ -133,6 +134,7 @@ const options: AgentOptions = {
   },
   goto: (page, pin) => server.publish("all", JSON.stringify({ type: "goto", page, pin })),
   brightness: setBrightness,
+  icon: createIcons(dataDir()),
   display: setDisplay,
   power,
   phones: createAwayLock(() => live.lock(), () => phoneSettings.lockAfter * 1000),

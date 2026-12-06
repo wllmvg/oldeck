@@ -337,6 +337,15 @@ input:focus-visible {
 .face i {
   height: auto;
 }
+.face img.real {
+  object-fit: contain;
+  filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.35));
+}
+.face img.real.dark {
+  padding: 6cqmin;
+  border-radius: 28%;
+  background: #f4f4f5;
+}
 .face[data-cat="system"] { --ic: var(--ic-system); }
 .face[data-cat="media"] { --ic: var(--ic-media); }
 .face[data-cat="ai"] { --ic: var(--ic-ai); }

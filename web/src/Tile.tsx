@@ -39,8 +39,29 @@ export function Tile(props: { item: Item; ctx: Ctx; onPress: (item: Item) => Pro
   return <Key {...props} style={style} />;
 }
 
+/** A dark logo (GitHub's black cat) disappears on a dark key: such an icon gets a light plate behind it. */
+function markDark(img: HTMLImageElement) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 16;
+  const g = c.getContext("2d");
+  if (!g) return;
+  g.drawImage(img, 0, 0, 16, 16);
+  const d = g.getImageData(0, 0, 16, 16).data;
+  let light = 0;
+  let seen = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3]! < 128) continue;
+    seen++;
+    light += (0.2126 * d[i]! + 0.7152 * d[i + 1]! + 0.0722 * d[i + 2]!) / 255;
+  }
+  img.classList.toggle("dark", seen > 0 && light / seen < 0.25);
+}
+
 function Key({ item, style, onPress }: { item: Item; style: CSSProperties; onPress: (item: Item) => Promise<PressResult> }) {
   const [state, setState] = useState<KeyState>("idle");
+  const [noIcon, setNoIcon] = useState(false);
+  // a key that opens an app or a site shows that app's or site's own icon; the agent finds it
+  const real = item.action?.type === "open" && !noIcon;
   const press = async () => {
     if (state === "run") return;
     navigator.vibrate?.(10);
@@ -52,7 +73,7 @@ function Key({ item, style, onPress }: { item: Item; style: CSSProperties; onPre
   return (
     <button className={`key ${state}`} style={style} onClick={press} aria-busy={state === "run"}>
       <span className="face" data-cat={item.category ?? "app"}>
-        <KeyIcon name={item.icon} />
+        {real ? <img className="kicon real" src={`/api/icon?item=${encodeURIComponent(item.id)}`} alt="" onLoad={(e) => markDark(e.currentTarget)} onError={() => setNoIcon(true)} /> : <KeyIcon name={item.icon} />}
       </span>
       <span className="label">{item.label}</span>
     </button>
