@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { runAction } from "../src/agent/actions";
 import { callIn, createAsks } from "../src/agent/asks";
 import { createAwayLock } from "../src/agent/away";
-import { chatFrom, describe as describeSession, lookingAtClaude, planLimits, transcriptTail, usageFrom } from "../src/agent/claude";
+import { chatFrom, describe as describeSession, lookingAtClaude, transcriptTail, usageFrom } from "../src/agent/claude";
 import { withHook } from "../src/agent/claude-hooks";
 import { createSpotify, parseAction, parseLrc } from "../src/agent/spotify";
 import { consentApp } from "../src/agent/calls";
@@ -30,7 +30,7 @@ import { alertsFrom } from "../web/src/lolAlerts";
 import { newerScript } from "../web/src/agent";
 import { gameFrom, loadingFrom, selectFrom } from "../src/agent/lol";
 import { cpuTempFrom } from "../src/agent/sensors";
-import { parseVolume, startServer } from "../src/agent/server";
+import { parseVolume, runCommand, startServer } from "../src/agent/server";
 
 let dir: string;
 beforeAll(async () => {
@@ -501,27 +501,28 @@ describe("claude code", () => {
       { type: "custom-title", customTitle: "Bug del panel" },
     ].map((o) => JSON.stringify(o));
     expect(chatFrom(lines).map((l) => [l.role, l.text])).toEqual([["user", "/review"], ["user", "arregla el bug"], ["assistant", "Listo."], ["tool", "Bash · bun test"]]);
-    expect(describeSession(lines, [])).toEqual({ title: "Bug del panel", project: "oldeck", app: "", decision: null });
+    expect(describeSession(lines, [])).toEqual({ title: "Bug del panel", project: "oldeck", app: "", decision: null, last: 0 });
+    // ordered by the last message: the Claude app rewrites old transcripts, so the file date lies
+    expect(describeSession([JSON.stringify({ type: "user", timestamp: "2026-10-01T10:00:00Z", message: { content: "hola" } }), JSON.stringify({ type: "last-prompt", timestamp: "2026-12-05T10:00:00Z" })], []).last).toBe(Date.parse("2026-10-01T10:00:00Z"));
     expect(describeSession(lines.slice(1, 2), []).title).toBe("arregla el bug");
   });
   test("the desktop app's closing question waits until you answer it", () => {
-    const wrap = { type: "assistant", entrypoint: "claude-desktop", message: { content: [{ type: "tool_use", name: "mcp__ccd_turn__wrap_up", input: { recap: "r", ask: "¿Lo aplico?", actions: [{ label: "Sí" }, { action: "commit" }] } }] } };
-    const result = { type: "user", message: { content: [{ type: "tool_result", content: "ok" }] } };
+    const wrap = { type: "assistant", entrypoint: "claude-desktop", timestamp: "2026-12-05T20:00:00.000Z", message: { content: [{ type: "tool_use", id: "w1", name: "mcp__ccd_turn__wrap_up", input: { recap: "r", ask: "¿Lo aplico?", actions: [{ label: "Sí" }, { action: "commit" }] } }] } };
+    const result = { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "w1", content: "ok" }] } };
     const reply = { type: "user", message: { content: "Sí" } };
     const asked = describeSession([wrap, result].map((o) => JSON.stringify(o)), []);
     expect(asked.app).toBe("claude-desktop");
-    expect(asked.decision).toEqual({ ask: "¿Lo aplico?", options: ["Sí", "commit"] });
+    // wrap_up's own result is not an answer: only what you say is
+    expect(asked.decision).toEqual({ id: "w1", ask: "¿Lo aplico?", options: ["Sí", "commit"], at: Date.parse("2026-12-05T20:00:00.000Z") });
     expect(describeSession([wrap, result, reply].map((o) => JSON.stringify(o)), []).decision).toBeNull();
   });
-  test("plan limits come from the Claude app's last reading, while it is fresh", async () => {
-    const h = 3_600_000;
-    const now = Date.UTC(2026, 0, 2);
-    const file = join(tmpdir(), `oldeck-plan-${process.pid}.json`);
-    await Bun.write(file, JSON.stringify({ version: 2, samples: [{ t: now - 9 * h, u: { fh: 80, sd: 40 } }, { t: now - h, u: { fh: 12, sd: 55 } }] }));
-    expect(await planLimits(now, now - 2 * h, file)).toEqual({ fiveHour: 12, week: 55, at: now - h });
-    // read before the current window opened: the 5-hour figure is someone else's
-    expect((await planLimits(now, now - 0.5 * h, file))?.fiveHour).toBeNull();
-    expect(await planLimits(now, null, join(tmpdir(), "no-such-oldeck.json"))).toBeNull();
+  test("a question with options waits until it has its answer", () => {
+    const q = (n: number) => ({ question: `¿Pregunta ${n}?`, header: "h", multiSelect: false, options: [{ label: "A", description: "" }, { label: "B", description: "" }] });
+    const ask = { type: "assistant", timestamp: "2026-12-05T20:00:00.000Z", message: { content: [{ type: "tool_use", id: "q1", name: "AskUserQuestion", input: { questions: [q(1), q(2)] } }] } };
+    const other = { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "zz", content: "ok" }] } };
+    const answered = { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "q1", content: "Your questions have been answered" }] } };
+    expect(describeSession([ask, other].map((o) => JSON.stringify(o)), []).decision).toEqual({ id: "q1", ask: "¿Pregunta 1? (+1)", options: ["A", "B"], at: Date.parse("2026-12-05T20:00:00.000Z") });
+    expect(describeSession([ask, answered].map((o) => JSON.stringify(o)), []).decision).toBeNull();
   });
 });
 
@@ -770,12 +771,18 @@ describe("Alexa answers over ntfy", () => {
       shutdown: () => did.push("shutdown"), sleep: () => did.push("sleep"), hibernate: () => did.push("hibernate"),
       warn: (t: string, _b: string, onCancel: () => void) => (did.push(`warn ${t}`), (cancelOnPc = onCancel), () => did.push("closed")),
     };
-    const p = createPower(sys as any, 30);
+    const told: (number | null)[] = [];
+    const p = createPower(sys as any, 30, (at) => told.push(at));
     p.run("shutdown");
     expect(p.waiting).toBe(true);
+    expect(p.shutdownAt).toBe(told[0]!); // the phones count down to it
+    expect(await runCommand({ power: p } as any, { type: "shutdown.cancel" })).toEqual({ ok: true });
+    expect(told.at(-1)).toBeNull();
+    expect(await runCommand({ power: p } as any, { type: "shutdown.cancel" })).toEqual({ ok: false, error: "gone" });
+    p.run("shutdown");
     p.run("cancel"); // by voice: the warning closes
     await Bun.sleep(60);
-    expect(did).toEqual(["warn El PC se apaga en 1 minuto", "closed"]);
+    expect(did).toEqual(["warn El PC se apaga en 1 minuto", "closed", "warn El PC se apaga en 1 minuto", "closed"]);
     p.run("shutdown");
     cancelOnPc(); // Cancel pressed on the PC
     await Bun.sleep(60);

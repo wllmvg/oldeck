@@ -65,6 +65,8 @@ const hookToken = randomBytes(24).toString("hex");
 await mkdir(dataDir(), { recursive: true });
 await writeFile(join(dataDir(), "hook-token"), hookToken);
 const asks = createAsks((list) => server.publish("all", JSON.stringify({ type: "asks", asks: list })), spanish ? "Denegado desde el teléfono." : "Denied from the phone.");
+// "apaga el PC": the phones count down the minute and can cancel it
+const power = createPower(undefined, undefined, (at) => server.publish("all", JSON.stringify({ type: "shutdown", at })));
 
 const helper = new WinHelper();
 const spotify = createSpotify(settings.port);
@@ -132,6 +134,7 @@ const options: AgentOptions = {
   goto: (page, pin) => server.publish("all", JSON.stringify({ type: "goto", page, pin })),
   brightness: setBrightness,
   display: setDisplay,
+  power,
   phones: createAwayLock(() => live.lock(), () => phoneSettings.lockAfter * 1000),
 };
 const server = startServer(options);
@@ -197,7 +200,6 @@ async function moveMusic(to: "phone" | "pc"): Promise<TransferResult> {
 // Alexa's answers pop up on the phones; set up once with `bun run voice:setup`
 const voice = await loadVoice().catch((e) => (console.error(e.message), null));
 if (voice) {
-  const power = createPower();
   listenVoice(voice, (v) => {
     // "apaga / suspende / hiberna el PC": Alexa already asked "¿seguro?"
     if (v.power) return power.run(v.power);

@@ -3423,6 +3423,22 @@ button:disabled {
 .lol-popup span { display: grid; gap: 4px; }
 .lol-popup b { font-size: 22px; }
 .lol-popup small { color: var(--text-2); font-size: 15px; }
+/* "Alexa, apaga el PC": the LoL alert in red, with its Cancel */
+.lol-popup.shutdown { background: #2c1212; outline-color: var(--err); }
+.lol-popup.shutdown > i { color: var(--err); }
+.lol-popup.shutdown b { font-variant-numeric: tabular-nums; }
+.shutdown-cancel {
+  margin-left: auto;
+  flex-shrink: 0;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 14px;
+  background: var(--err);
+  color: #000;
+  font-size: 16px;
+  font-weight: 600;
+}
+.shutdown-cancel:disabled { opacity: 0.5; }
 @keyframes lol-pop {
   from { opacity: 0; translate: -50% -24px; scale: 0.96; }
 }
@@ -4102,18 +4118,6 @@ button:disabled {
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
-.cl-limit .meter-bar {
-  height: 8px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--text) 10%, transparent);
-}
-.cl-limit .meter-bar > span {
-  background: var(--ic-ai);
-}
-.cl-limit .meter-bar > span[data-hot] {
-  background: var(--err);
-}
-.cl-limit small,
 .cl-read {
   font-size: 11px;
   color: var(--text-2);
@@ -4211,6 +4215,16 @@ i.ti-brand-vscode.cl-app {
   font-size: 12px;
   border: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
 }
+.cl-dismiss {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: var(--text-2);
+  font-size: 18px;
+}
+.cl-dismiss:active { background: color-mix(in srgb, var(--text) 12%, transparent); }
 .cl-opts span:first-child {
   background: var(--text);
   color: var(--bg, #111);

@@ -11,6 +11,7 @@ import { fullscreenOnTouch, RotateGate } from "./Orientation";
 import { keepAwake } from "./awake";
 import { Settings } from "./Settings";
 import { AskView, ClaudeDonePopup } from "./claude";
+import { ShutdownPopup } from "./shutdown";
 import { catOf, Tile } from "./Tile";
 import { Full, type Ctx } from "./widgets";
 import type { Item, Layout } from "./types";
@@ -38,7 +39,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
   useEffect(() => {
     loadLayout();
   }, [loadLayout]);
-  const { online, live, settings, asks, discord, send, voice, goto, done, stale } = useAgent(loadLayout, onUnpaired);
+  const { online, live, settings, asks, discord, send, voice, goto, done, stale, shutdownAt } = useAgent(loadLayout, onUnpaired);
 
   const say = (msg: string, ok = false) => {
     setToast({ msg, ok });
@@ -293,6 +294,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
       <LolPopup ctx={ctx} />
       <VoicePopup voice={voice} t={t} />
       <ClaudeDonePopup done={done} ctx={ctx} />
+      <ShutdownPopup at={shutdownAt} t={t} send={send} />
       <Sheet
         content={sheet}
         back={t.back}

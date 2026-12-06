@@ -5,12 +5,18 @@ import type { Ask, ChatLine, Item, SessionInfo, Usage } from "./types";
 import type { Ctx } from "./widgets";
 
 const CHAT_EVERY_MS = 2000;
-const DAY = 86_400_000;
+const HOUR = 3_600_000;
+// the questions this phone closed (by their tool call id)
+const DISMISSED_KEY = "oldeck.dismissedDecisions";
+const readDismissed = (): string[] => {
+  try {
+    const v = JSON.parse(localStorage.getItem(DISMISSED_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+};
 const time = (locale: string, ms: number) => new Date(ms).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
-function ago(ms: number) {
-  const m = Math.max(1, Math.round(ms / 60_000));
-  return m >= 60 ? `${Math.round(m / 60)} h` : `${m} min`;
-}
 
 /** The app the session runs in, by its own icon. */
 function AppIcon({ app }: { app: string }) {
@@ -26,31 +32,34 @@ function AppIcon({ app }: { app: string }) {
   return <i className={`cl-app ti ti-${vscode ? "brand-vscode" : "terminal-2"}`} role="img" aria-label={vscode ? "VS Code" : "Terminal"} />;
 }
 
-function Limit({ label, pct, sub }: { label: string; pct: number | null; sub?: string }) {
+function Count({ label, value }: { label: string; value: string }) {
   return (
     <div className="cl-limit">
       <span>
         {label}
-        <b>{pct === null ? "—" : `${Math.round(pct)}%`}</b>
+        <b>{value}</b>
       </span>
-      <span className="meter-bar" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? undefined}>
-        <span style={{ width: `${pct ?? 0}%` }} data-hot={pct !== null && pct >= 90 ? "" : undefined} />
-      </span>
-      {sub && <small>{sub}</small>}
     </div>
   );
 }
 
-/** The plan's two limits, as the Claude app last read them. */
-function Limits({ usage, ctx, now }: { usage: Usage; ctx: Ctx; now: number }) {
+/** What oldeck counts itself in the current 5-hour window, from the transcripts on this PC. */
+function Window({ usage, ctx }: { usage: Usage; ctx: Ctx }) {
   const { t, locale } = ctx;
-  const l = usage.limits;
   const b = usage.block;
   return (
     <div className="cl-limits">
-      <Limit label={t.limit5h} pct={l?.fiveHour ?? null} sub={b ? `${t.resetsAt} ${time(locale, b.resetAt)}` : undefined} />
-      <Limit label={t.limitWeek} pct={l?.week ?? null} />
-      <small className="cl-read">{l ? t.readAgo(ago(now - l.at)) : t.noReading}</small>
+      {b ? (
+        <>
+          <Count label={t.windowMessages} value={b.messages.toLocaleString(locale)} />
+          <Count label={t.windowTokens} value={new Intl.NumberFormat(locale, { notation: "compact" }).format(b.tokens)} />
+          <small className="cl-read">
+            {t.resetsAt} {time(locale, b.resetAt)}
+          </small>
+        </>
+      ) : (
+        <small className="cl-read">{t.noWindow}</small>
+      )}
     </div>
   );
 }
@@ -61,8 +70,14 @@ export function ClaudeGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
   const { t, locale } = ctx;
   const now = Date.now();
   const askOf = (id: string) => asks.find((a) => a.sessionId === id);
-  // a question left more than a day ago is not waiting on anyone any more
-  const decisionOf = (s: SessionInfo) => (s.decision && now - s.updated < DAY ? s.decision : null);
+  // a question left more than an hour ago, or one you closed here, is not waiting on anyone any more
+  const [dismissed, setDismissed] = useState(readDismissed);
+  const dismiss = (id: string) => {
+    const next = [...dismissed, id].slice(-50);
+    setDismissed(next);
+    localStorage.setItem(DISMISSED_KEY, JSON.stringify(next));
+  };
+  const decisionOf = (s: SessionInfo) => (s.decision && now - s.decision.at < HOUR && !dismissed.includes(s.decision.id) ? s.decision : null);
   const rank = (s: SessionInfo) => (askOf(s.id) ? 3 : decisionOf(s) ? 2 : s.active ? 1 : 0);
   const sessions = [...(c?.sessions ?? [])].sort((x, y) => rank(y) - rank(x));
   const waiting = sessions.filter((s) => rank(s) >= 2).length;
@@ -80,7 +95,7 @@ export function ClaudeGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
         <span className="w-sub">{t.loading}</span>
       ) : (
         <div className="cl-glance">
-          <Limits usage={c.usage} ctx={ctx} now={now} />
+          <Window usage={c.usage} ctx={ctx} />
           {sessions.length === 0 ? (
             <p className="w-sub">{t.noSessions}</p>
           ) : (
@@ -132,6 +147,9 @@ export function ClaudeGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
                             <i className="ti ti-device-desktop" aria-hidden="true" />
                             {t.decisionOnPc}
                           </small>
+                          <button className="cl-dismiss" aria-label={t.decisionDismiss} title={t.decisionDismiss} onClick={() => dismiss(decision.id)}>
+                            <i className="ti ti-x" aria-hidden="true" />
+                          </button>
                         </div>
                       </div>
                     )}
@@ -158,8 +176,7 @@ export function ClaudeFull({ ctx }: { ctx: Ctx }) {
     <div className="cl-full">
       <section className="cl-usage" aria-label={t.claudeWindow}>
         <h2>{t.claudeWindow}</h2>
-        <Limits usage={c.usage} ctx={ctx} now={Date.now()} />
-        <p className="w-sub hint">{t.limitsNote}</p>
+        <Window usage={c.usage} ctx={ctx} />
       </section>
       <nav className="cl-sessions" aria-label={t.sessionsTitle}>
         {c.sessions.length === 0 && <p className="w-sub">{t.noSessions}</p>}

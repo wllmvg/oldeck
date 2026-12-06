@@ -1,4 +1,4 @@
-import { open, readdir, readFile, stat } from "node:fs/promises";
+import { open, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
 
@@ -12,7 +12,7 @@ export interface SessionInfo {
   id: string;
   project: string;
   title: string;
-  /** ms since epoch of the last write */
+  /** ms since epoch of the last message */
   updated: number;
   /** written to in the last minute */
   active: boolean;
@@ -22,8 +22,12 @@ export interface SessionInfo {
   decision: Decision | null;
 }
 export interface Decision {
+  /** the tool call that asked: a phone hides the one it dismissed */
+  id: string;
   ask: string;
   options: string[];
+  /** ms since epoch when it was asked */
+  at: number;
 }
 export interface ChatLine {
   id: string;
@@ -34,8 +38,6 @@ export interface Usage {
   /** the current 5-hour window, or null when none is open */
   block: { start: number; resetAt: number; tokens: number; messages: number } | null;
   week: { tokens: number; messages: number };
-  /** the plan's real limits in %, as the Claude app last read them; null where the reading is too old */
-  limits: { fiveHour: number | null; week: number | null; at: number } | null;
 }
 export interface ClaudeSummary {
   sessions: SessionInfo[];
@@ -49,6 +51,10 @@ const BLOCK = 5 * HOUR;
 const WEEK = 7 * 24 * HOUR;
 const MAX_TEXT = 4000;
 const ACTIVE_MS = 60_000;
+const WORKING_MS = 30 * 60_000; // written to, but no message in this long: a rewrite, not Claude working
+const SESSIONS_SCANNED = 40;
+/** the most recent sessions the panel lists */
+const SESSIONS_SHOWN = 5;
 
 const parse = (line: string) => {
   try {
@@ -106,12 +112,14 @@ function userText(content: unknown): string | null {
 }
 
 /** Title and project of a transcript, from its first and last lines. */
-export function describe(head: string[], end: string[]): { title: string; project: string; app: string; decision: Decision | null } {
+export function describe(head: string[], end: string[]): { title: string; project: string; app: string; decision: Decision | null; last: number } {
+  let last = 0; // the last message, not the last write: the Claude app rewrites old transcripts now and then
   let title = "";
   let first = "";
   let cwd = "";
   let app = "";
   let decision: Decision | null = null;
+  let askId = ""; // the open AskUserQuestion call, if the decision is one
   for (const line of [...head, ...end]) {
     const o = parse(line);
     if (!o) continue;
@@ -123,30 +131,41 @@ export function describe(head: string[], end: string[]): { title: string; projec
         first ||= text;
         decision = null; // you answered
       }
+      // the answer to a question Claude asked with options (wrap_up's own result comes at once and answers nothing)
+      const content = o.message?.content;
+      if (askId && Array.isArray(content) && content.some((c: any) => c?.type === "tool_result" && c.tool_use_id === askId)) decision = null;
     } else if (o.type === "assistant" && !o.isSidechain && Array.isArray(o.message?.content)) {
-      // the desktop app's "next step" box: a question and its buttons, answered only on the PC
-      for (const c of o.message.content)
-        if (c?.type === "tool_use" && c.name === "mcp__ccd_turn__wrap_up" && typeof c.input?.ask === "string")
-          decision = {
+      const at = Date.parse(o.timestamp) || 0;
+      for (const c of o.message.content) {
+        if (c?.type !== "tool_use") continue;
+        const id = typeof c.id === "string" ? c.id : "";
+        // the desktop app's "next step" box: a question and its buttons, answered only on the PC
+        if (c.name === "mcp__ccd_turn__wrap_up" && typeof c.input?.ask === "string")
+          (askId = ""), (decision = {
+            id,
             ask: clip(c.input.ask, 200),
             options: (Array.isArray(c.input.actions) ? c.input.actions : []).map((a: any) => clip(String(a?.label ?? a?.action ?? ""), 40)).filter(Boolean),
+            at,
+          });
+        // a question with options; the desktop app asks it in its own window, without the permission hook
+        else if (c.name === "AskUserQuestion" && Array.isArray(c.input?.questions) && c.input.questions.length) {
+          const q = c.input.questions[0];
+          const more = c.input.questions.length - 1;
+          askId = id;
+          decision = {
+            id,
+            ask: clip(String(q?.question ?? ""), 200) + (more > 0 ? ` (+${more})` : ""),
+            options: (Array.isArray(q?.options) ? q.options : []).map((x: any) => clip(String(x?.label ?? ""), 40)).filter(Boolean),
+            at,
           };
+        }
+      }
     }
     if (!cwd && typeof o.cwd === "string") cwd = o.cwd;
     if (typeof o.entrypoint === "string") app = o.entrypoint;
+    if ((o.type === "user" || o.type === "assistant") && !o.isSidechain) last = Math.max(last, Date.parse(o.timestamp) || 0);
   }
-  return { title: clip((title || first).replace(/\s+/g, " ").trim(), 80), project: cwd ? basename(cwd) : "", app, decision };
-}
-
-/** The Claude app's own reading of the plan limits (it samples them now and then); null without the app. */
-export async function planLimits(now: number, blockStart: number | null, path = join(process.env.APPDATA ?? "", "Claude", "plan-usage-history.json")): Promise<Usage["limits"]> {
-  const d = parse(await readFile(path, "utf8").catch(() => ""));
-  const last = Array.isArray(d?.samples) ? d.samples.at(-1) : null;
-  if (!Number.isFinite(last?.t) || !last.u) return null;
-  const pct = (v: unknown) => (typeof v === "number" && v >= 0 ? Math.min(100, v) : null);
-  // a reading from before the current 5-hour window (or older than one) says nothing about it
-  const fresh5h = now - last.t < BLOCK && (blockStart === null || last.t >= blockStart);
-  return { fiveHour: fresh5h ? pct(last.u.fh) : null, week: now - last.t < WEEK ? pct(last.u.sd) : null, at: last.t };
+  return { title: clip((title || first).replace(/\s+/g, " ").trim(), 80), project: cwd ? basename(cwd) : "", app, decision, last };
 }
 
 /** The readable part of a transcript: what was asked, what Claude said, and which tools it used. */
@@ -193,7 +212,6 @@ export function usageFrom(entries: { t: number; tokens: number }[], now: number)
   return {
     block: block && now < block.resetAt ? block : null,
     week: { tokens: week.reduce((s, e) => s + e.tokens, 0), messages: week.length },
-    limits: null,
   };
 }
 
@@ -228,8 +246,7 @@ export function createClaude() {
       }
       all.push(...s.byMsg.values());
     }
-    const u = usageFrom(all.filter((e) => Number.isFinite(e.t)), now);
-    return { ...u, limits: await planLimits(now, u.block?.start ?? null) };
+    return usageFrom(all.filter((e) => Number.isFinite(e.t)), now);
   }
 
   return {
@@ -237,15 +254,18 @@ export function createClaude() {
     async summary(now = Date.now()): Promise<ClaudeSummary> {
       const list = await transcripts();
       const sessions: SessionInfo[] = [];
-      for (const f of list.slice(0, 8)) {
+      // read more than shown: a transcript the Claude app merely rewrote is newer on disk than in use
+      for (const f of list.slice(0, SESSIONS_SCANNED)) {
         let d = described.get(f.id);
         if (!d || d.mtime !== f.mtime) {
           const [head, end] = await Promise.all([readLines(f.path, 0, Math.min(f.size, 256_000)), tail(f.path, f.size, 256_000)]).catch(() => [[], []]);
           d = { mtime: f.mtime, ...describe(head, end) };
           described.set(f.id, d);
         }
-        sessions.push({ id: f.id, project: d.project, title: d.title, app: d.app, decision: d.decision, updated: Math.round(f.mtime), active: now - f.mtime < ACTIVE_MS });
+        const updated = d.last || Math.round(f.mtime);
+        sessions.push({ id: f.id, project: d.project, title: d.title, app: d.app, decision: d.decision, updated, active: now - f.mtime < ACTIVE_MS && now - updated < WORKING_MS });
       }
+      sessions.sort((a, b) => b.updated - a.updated).splice(SESSIONS_SHOWN);
       return { sessions, usage: await usage(list, now) };
     },
     /** The last part of one session's conversation, or null for an unknown id. */

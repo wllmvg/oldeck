@@ -30,25 +30,29 @@ const windows = {
 };
 export type PowerSystem = typeof windows;
 
-/** Runs the skill's power orders; a shutdown waits SHUTDOWN_DELAY_MS and "cancel" (or Cancel on the PC's warning) stops it. */
-export function createPower(sys: Pick<PowerSystem, "shutdown" | "sleep" | "hibernate" | "warn"> = windows, delay = SHUTDOWN_DELAY_MS) {
+/** Runs the skill's power orders; a shutdown waits SHUTDOWN_DELAY_MS and "cancel" (or Cancel on the PC's warning or the
+ * phone) stops it. `onChange` gets when the PC shuts down (ms since epoch), or null once nothing is waiting. */
+export function createPower(sys: Pick<PowerSystem, "shutdown" | "sleep" | "hibernate" | "warn"> = windows, delay = SHUTDOWN_DELAY_MS, onChange: (at: number | null) => void = () => {}) {
   let pending: ReturnType<typeof setTimeout> | null = null;
   let closeWarning: (() => void) | null = null;
+  let at: number | null = null;
   const stop = () => {
     if (!pending) return false;
     clearTimeout(pending);
     pending = null;
     closeWarning?.();
     closeWarning = null;
+    onChange((at = null));
     return true;
   };
   return {
     run(p: Power) {
-      console.log(`power: ${p} (asked through Alexa)`);
+      console.log(`power: ${p}`);
       if (p === "cancel") return void stop(); // Alexa says it; the warning on the PC closes
       stop();
       if (p === "shutdown") {
-        pending = setTimeout(() => ((pending = null), (closeWarning = null), sys.shutdown()), delay);
+        pending = setTimeout(() => ((pending = null), (closeWarning = null), onChange((at = null)), sys.shutdown()), delay);
+        onChange((at = Date.now() + delay));
         closeWarning = sys.warn("El PC se apaga en 1 minuto", "Guarda lo que tengas abierto. Pulsa Cancelar para no apagarlo, o dile a Alexa: cancela el apagado.", () => {
           if (stop()) console.log("power: shutdown cancelled on the PC");
         });
@@ -59,6 +63,10 @@ export function createPower(sys: Pick<PowerSystem, "shutdown" | "sleep" | "hiber
     },
     get waiting() {
       return pending !== null;
+    },
+    /** when the PC shuts down, or null */
+    get shutdownAt() {
+      return at;
     },
   };
 }

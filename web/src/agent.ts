@@ -38,6 +38,8 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
   const [done, setDone] = useState<ClaudeDone | null>(null);
   // the PC has a newer panel; Deck reloads once nothing unsaved is open
   const [stale, setStale] = useState(false);
+  // when the PC shuts down (Alexa ordered it), or null
+  const [shutdownAt, setShutdownAt] = useState<number | null>(null);
   const ws = useRef<WebSocket | null>(null);
   const pending = useRef(new Map<number, (r: PressResult) => void>());
   const cb = useRef({ onLayout, onUnpaired });
@@ -70,11 +72,13 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
         else if (msg.type === "voice") setVoice({ id: Date.now(), text: String(msg.text ?? ""), open: !!msg.open, detail: String(msg.detail ?? "") });
         else if (msg.type === "claudeDone") setDone({ id: Date.now(), sessionId: String(msg.sessionId ?? ""), project: String(msg.project ?? "") });
         else if (msg.type === "goto") setGoto({ id: Date.now(), page: typeof msg.page === "string" ? msg.page : "", pin: typeof msg.pin === "boolean" ? msg.pin : undefined });
+        else if (msg.type === "shutdown") setShutdownAt(typeof msg.at === "number" ? msg.at : null);
         else if (msg.type === "layout") cb.current.onLayout();
       };
       s.onclose = async () => {
         setOnline(false);
         setAsks([]); // the agent sends the current ones again on reconnect
+        setShutdownAt(null); // and the shutdown, if one is still counting down
         for (const resolve of pending.current.values()) resolve({ ok: false, error: "offline" });
         pending.current.clear();
         if (stop) return;
@@ -117,5 +121,5 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
     localStorage.setItem("oldeck-theme", settings.theme); // main.tsx paints with it before the agent answers
   }, [settings?.theme]);
 
-  return { online, live, settings, asks, discord, send, voice, goto, done, stale };
+  return { online, live, settings, asks, discord, send, voice, goto, done, stale, shutdownAt };
 }

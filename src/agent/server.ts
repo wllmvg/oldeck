@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import type { Asks } from "./asks";
 import { parseBrightness, type BrightnessChange } from "./brightness";
 import { isDisplayMode, type DisplayMode } from "./display";
+import type { createPower } from "./power";
 import { isCallApp, isCallKey } from "./calls";
 import type { ChatLine } from "./claude";
 import { phoneSettingsProblem, type PhoneSettings } from "./config";
@@ -50,6 +51,8 @@ export interface AgentOptions {
   brightness?: (b: BrightnessChange) => Promise<void>;
   /** sends the image to the PC's screen, the TV, or both */
   display?: (mode: DisplayMode) => Promise<void>;
+  /** a shutdown Alexa ordered: when it happens, and the phone's Cancel */
+  power?: Pick<ReturnType<typeof createPower>, "shutdownAt" | "run">;
 }
 
 const MAX_LAYOUT_BYTES = 1_000_000;
@@ -133,6 +136,11 @@ export async function runCommand(o: AgentOptions, msg: any): Promise<Result | nu
       const b = parseBrightness(msg);
       return b && o.brightness ? attempt(() => o.brightness!(b)) : reply(false, "bad-request");
     }
+    case "shutdown.cancel":
+      // only stops a shutdown already counting down; the phone never starts one
+      if (!o.power?.shutdownAt) return reply(false, "gone");
+      o.power.run("cancel");
+      return reply(true);
     case "display":
       return isDisplayMode(msg.mode) && o.display ? attempt(() => o.display!(msg.mode)) : reply(false, "bad-request");
     case "media":
@@ -345,6 +353,7 @@ export function startServer(o: AgentOptions) {
         if (!ws.data.local) o.phones?.connected();
         ws.send(JSON.stringify({ type: "settings", settings: o.settings() }));
         if (o.claude) ws.send(JSON.stringify({ type: "asks", asks: o.claude.asks.list() }));
+        if (o.power?.shutdownAt) ws.send(JSON.stringify({ type: "shutdown", at: o.power.shutdownAt }));
         if (o.discord) ws.send(JSON.stringify({ type: "discord", discord: o.discord.state() }));
         const state = o.live?.state();
         if (state) ws.send(JSON.stringify({ type: "state", state }));

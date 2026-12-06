@@ -94,8 +94,8 @@ export function Mini({ item, ctx }: { item: Item; ctx: Ctx }): ReactNode {
       return <Stat icon="world" value={n === null || n === undefined ? "—" : `${Math.round(n)}`} label="ms" />;
     }
     case "claude": {
-      const pct = live?.claude?.usage.limits?.fiveHour;
-      return pct == null ? null : <Ring value={pct / 100} label="5 h" warn={0.9} />;
+      const b = live?.claude?.usage.block;
+      return b ? <Stat icon="message" value={b.messages} label="5 h" /> : null;
     }
     case "nowplaying": {
       const art = live?.media?.art;
