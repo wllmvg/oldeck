@@ -32,6 +32,7 @@ import { newerScript } from "../web/src/agent";
 import { gameFrom, loadingFrom, selectFrom } from "../src/agent/lol";
 import { cpuTempFrom } from "../src/agent/sensors";
 import { parseVolume, runCommand, startServer } from "../src/agent/server";
+import { rankSites, tabName, tabTitle } from "../src/agent/browser";
 
 let dir: string;
 beforeAll(async () => {
@@ -182,6 +183,10 @@ describe("server", () => {
     spotify: async (a) => void asked.push(a),
     appVolume: async () => {},
     emptyBin: async () => void asked.push("emptybin"),
+    browser: async (a) => void asked.push(`browser:${a}`),
+    tabs: async () => [],
+    tab: async () => true,
+    sites: async () => [],
   } satisfies Live;
   let discordOpen = true;
   const asks = createAsks(() => {}, "no", 2000);
@@ -351,7 +356,10 @@ describe("server", () => {
 });
 
 describe("editor ops", () => {
-  const l = defaultLayout(true);
+  // the Web page with only two keys: room to move things around
+  const full = defaultLayout(true);
+  const key = (id: string, col: number) => ({ id, kind: "key", col, row: 3, label: id, icon: "world", category: "app", action: { type: "open", target: `https://${id}.com` } });
+  const l = { ...full, pages: full.pages.map((p) => (p.id === "web" ? { ...p, items: [key("github", 1), key("gmail", 2)] } : p)) } as typeof full;
   const web = l.pages.findIndex((p) => p.id === "web");
   test("moves only into free cells inside the grid", () => {
     expect(place(l, 0, "claude", { col: 1, row: 1, w: 1, h: 1 })).toBeNull(); // the clock is there
@@ -562,6 +570,54 @@ describe("discord", () => {
     expect(iconLinks(html, "https://x.com/app/")).toEqual(["https://x.com/app/logo.svg?a=1&b=2", "https://cdn.x.com/touch.png", "https://x.com/64.png", "https://x.com/16.png", "https://x.com/apple-touch-icon.png", "https://x.com/favicon.ico"]);
     expect(iconLinks("", "https://x.com/a")).toEqual(["https://x.com/apple-touch-icon.png", "https://x.com/favicon.ico"]);
   });
+  test("the browser page: tab titles without the browser's name, and only its own shortcuts", async () => {
+    expect(tabTitle("Inicio - YouTube - Google Chrome")).toBe("Inicio - YouTube");
+    expect(tabTitle("Bandeja de entrada — Mozilla Firefox")).toBe("Bandeja de entrada");
+    expect(tabTitle("Nueva pestaña - Personal - Microsoft​ Edge")).toBe("Nueva pestaña - Personal");
+    expect(tabTitle("Notas de Google Chrome")).toBe("Notas de Google Chrome");
+    expect(tabName("Uso de memoria de Wikipedia: 39,2 MB")).toBe("Wikipedia");
+    expect(tabName("tira luz - Temu Colombia: reproducción de audio")).toBe("tira luz - Temu Colombia");
+    expect(tabName("Vídeo: cómo hacer pan")).toBe("Vídeo: cómo hacer pan");
+    const did: string[] = [];
+    const live = { browser: async (a: string) => void did.push(a), refresh: async () => {} };
+    expect(await runCommand({ live } as any, { type: "browser", action: "close" })).toEqual({ ok: true });
+    expect(await runCommand({ live } as any, { type: "browser", action: "ctrl+alt+del" })).toEqual({ ok: false, error: "bad-request" });
+    expect(did).toEqual(["close"]);
+  });
+
+  test("tabs and most visited: a tab by its id, and only sites from your own list", async () => {
+    const did: string[] = [];
+    const live = {
+      tab: async (id: string, op: string) => (did.push(`${op}:${id}`), id !== "42.1.9"),
+      sites: async () => [{ host: "x.com", visits: 3 }],
+      refresh: async () => {},
+    };
+    const run = async (a: any) => void did.push(`open:${a.target}`);
+    const o = { live, run } as any;
+    expect(await runCommand(o, { type: "browser.tab", id: "42.67532.4.0.0.655", op: "close" })).toEqual({ ok: true });
+    expect(await runCommand(o, { type: "browser.tab", id: "42.1.9", op: "select" })).toEqual({ ok: false, error: "no-tab" });
+    expect(await runCommand(o, { type: "browser.tab", id: "../x", op: "select" })).toEqual({ ok: false, error: "bad-request" });
+    expect(await runCommand(o, { type: "browser.tab", id: "42.1.9", op: "kill" })).toEqual({ ok: false, error: "bad-request" });
+    expect(await runCommand(o, { type: "browser.site", host: "x.com" })).toEqual({ ok: true });
+    expect(await runCommand(o, { type: "browser.site", host: "evil.example" })).toEqual({ ok: false, error: "no-site" });
+    expect(await runCommand(o, { type: "browser.site", host: "a.com\" calc" })).toEqual({ ok: false, error: "bad-request" });
+    expect(did).toEqual(["close:42.67532.4.0.0.655", "select:42.1.9", "open:https://x.com/"]);
+    // by host, local addresses and non-web schemes left out
+    const rows = [
+      { url: "https://www.youtube.com/watch?v=1", n: 2 },
+      { url: "https://www.youtube.com/", n: 3 },
+      { url: "https://x.com/home", n: 4 },
+      { url: "http://localhost:7420/", n: 50 },
+      { url: "http://192.168.1.1/", n: 40 },
+      { url: "chrome://settings/", n: 30 },
+      { url: "file:///C:/a.pdf", n: 30 },
+    ];
+    expect(rankSites(rows)).toEqual([
+      { host: "www.youtube.com", visits: 5 },
+      { host: "x.com", visits: 4 },
+    ]);
+    expect(rankSites(rows, 1)).toHaveLength(1);
+  });
   test("\"conéctame a Blitz\" finds the server and the channel with people", () => {
     const guilds = [{ name: "Blitz AD" }, { name: "Blitz" }, { name: "Música Ñandú" }];
     expect(findGuild(guilds, "blitz")?.name).toBe("Blitz"); // the exact name first
@@ -709,7 +765,7 @@ describe("my league stats", () => {
 });
 
 describe("PC studio templates and library", () => {
-  const names = Object.fromEntries(["clock", "nowplaying", "mixer", "system", "weather", "speedtest", "onair", "claude", "spotify", "discord", "steam", "storage", "network", "lol", "cpu", "ram", "gpu", "disk"].map((w) => [w, w])) as any;
+  const names = Object.fromEntries(["clock", "nowplaying", "mixer", "system", "weather", "speedtest", "onair", "claude", "spotify", "discord", "steam", "storage", "network", "lol", "cpu", "ram", "gpu", "disk", "browser", "sites"].map((w) => [w, w])) as any;
   test("every template becomes a valid page with all its items", () => {
     for (const spanish of [true, false])
       for (const tpl of templates(spanish)) {

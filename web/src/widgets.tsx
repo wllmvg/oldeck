@@ -4,6 +4,7 @@ import type { Strings } from "./i18n";
 import { OnAirFull, OnAirGlance } from "./onair";
 import { SpeedFull, SpeedGlance, SystemFull, SystemGlance, WeatherFull, WeatherGlance } from "./monitor";
 import { ClaudeFull, ClaudeGlance } from "./claude";
+import { BrowserGlance, SitesGlance } from "./browser";
 import { SpotifyFull, SpotifyGlance } from "./spotify";
 import { DiscordFull, DiscordGlance } from "./discord";
 import { SteamFull, SteamGlance } from "./steam";
@@ -57,6 +58,8 @@ export function Glance({ item, ctx }: { item: Item; ctx: Ctx }) {
   if (item.widget === "speedtest") return <SpeedGlance item={item} ctx={ctx} />;
   if (item.widget === "onair") return <OnAirGlance item={item} ctx={ctx} />;
   if (item.widget === "claude") return <ClaudeGlance item={item} ctx={ctx} />;
+  if (item.widget === "browser") return <BrowserGlance item={item} ctx={ctx} />;
+  if (item.widget === "sites") return <SitesGlance item={item} ctx={ctx} />;
   if (item.widget === "discord") return <DiscordGlance item={item} ctx={ctx} />;
   if (item.widget === "steam") return <SteamGlance item={item} ctx={ctx} />;
   if (item.widget === "storage") return <StorageGlance item={item} ctx={ctx} />;
@@ -67,7 +70,7 @@ export function Glance({ item, ctx }: { item: Item; ctx: Ctx }) {
     const m = ctx.live?.media;
     // the card wears the cover edge to edge, like the player app's own now-playing view
     return (
-      <div className="np-card">
+      <div className={`np-card${(item.h ?? 1) === 1 ? " np-row" : ""}`}>
         {m?.art ? <img className="np-bg" src={m.art} alt="" /> : <span className="np-bg np-blank" />}
         <span className="np-tag">
           <i className={`ti ti-${/spotify/i.test(m?.app ?? "") ? "brand-spotify" : "music"}`} aria-hidden="true" />
@@ -146,6 +149,8 @@ export function Full({ item, ctx }: { item: Item; ctx: Ctx }) {
   if (item.widget === "speedtest") return <SpeedFull ctx={ctx} />;
   if (item.widget === "onair") return <OnAirFull ctx={ctx} />;
   if (item.widget === "claude") return <ClaudeFull ctx={ctx} />;
+  if (item.widget === "browser") return <BrowserGlance item={item} ctx={ctx} />;
+  if (item.widget === "sites") return <SitesGlance item={item} ctx={ctx} />;
   if (item.widget === "discord") return <DiscordFull ctx={ctx} />;
   if (item.widget === "steam") return <SteamFull ctx={ctx} />;
   if (item.widget === "storage" || item.widget === "disk") return <StorageFull ctx={ctx} />;

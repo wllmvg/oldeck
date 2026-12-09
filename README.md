@@ -79,7 +79,7 @@ Medido en un PC con Windows 11 y el panel abierto en el teléfono:
 | **0 MB de datos móviles** | El teléfono habla con el PC por tu Wi‑Fi, sin pasar por internet. |
 | **< 2 MB de descarga** | Es todo lo que el teléfono baja del PC, una sola vez. |
 
-Solo sale a internet lo que una función necesita: el clima, el ping, el icono de las webs que abren tus teclas (una vez; se guarda en la carpeta `icons` de los datos) y, si los conectas, Spotify, Discord y las estadísticas de League of Legends. El test de velocidad gasta datos solo cuando lo pides.
+Solo sale a internet lo que una función necesita: el clima, el ping, el icono de las webs que abren tus teclas y de tus sitios más visitados (una vez; se guarda en la carpeta `icons` de los datos) y, si los conectas, Spotify, Discord y las estadísticas de League of Legends. El test de velocidad gasta datos solo cuando lo pides.
 
 ## Tuyo y local
 
@@ -244,6 +244,8 @@ Widgets (`"kind": "widget"`, con `w` y `h` para el tamaño), que se tocan para a
 | `claude` | Sesiones y tokens de Claude Code. |
 | `spotify` | Spotify con letras y listas. |
 | `discord` | Tu llamada de voz de Discord. |
+| `browser` | Todas las pestañas abiertas en tu navegador: toca una para verla en el PC o ciérrala desde el teléfono. Arriba, atrás, recargar y nueva pestaña, enviados solo a su ventana. |
+| `sites` | Los 8 sitios que más visitaste el último mes, con su icono, sacados del historial de Chrome, Edge, Brave o Vivaldi. El historial solo llega a tus teléfonos emparejados. |
 | `steam` | Amigos y descargas de Steam. |
 | `onair` | Qué apps usan el micrófono. |
 | `lol` | Selección de campeón y partida en curso de League of Legends. |

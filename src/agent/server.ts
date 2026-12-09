@@ -11,6 +11,7 @@ import { hostAllowed, isLoopback, lanAddresses } from "./guard";
 import { MEDIA_COMMANDS } from "./keys";
 import { findItem, type Action, type Layout } from "./layout";
 import type { Icon } from "./icons";
+import { isBrowserAction, isSiteHost, isTabId, TAB_OPS } from "./browser";
 import type { Live, VolumeChange, VolumeTarget } from "./live";
 import { COOKIE, readCookie, type Pairing } from "./pairing";
 import { isClientId, parseAction, type Spotify } from "./spotify";
@@ -171,6 +172,20 @@ export async function runCommand(o: AgentOptions, msg: any): Promise<Result | nu
       if (typeof msg.server !== "string" || !msg.server.trim() || msg.server.length > 100) return reply(false, "bad-request");
       if (!o.discord) return reply(false, "no-discord");
       return attempt(async () => void (await o.discord!.join(msg.server)));
+    case "browser":
+      // the browser's own shortcuts, sent to its window: never to whatever else is in front
+      if (!o.live || !isBrowserAction(msg.action)) return reply(false, "bad-request");
+      return attempt(() => o.live!.browser(msg.action));
+    case "browser.tab":
+      if (!o.live || !isTabId(msg.id) || !TAB_OPS.includes(msg.op)) return reply(false, "bad-request");
+      return attempt(async () => {
+        if (!(await o.live!.tab(msg.id, msg.op))) throw new Error("no-tab");
+      });
+    case "browser.site":
+      // only a site from your own list: the phone can not make the PC open any address
+      if (!o.live || !isSiteHost(msg.host)) return reply(false, "bad-request");
+      if (!(await o.live.sites()).some((x) => x.host === msg.host)) return reply(false, "no-site");
+      return attempt(() => o.run({ type: "open", target: `https://${msg.host}/` }));
     case "discord.leave":
       if (!o.discord) return reply(false, "no-discord");
       return attempt(() => o.discord!.leave());
@@ -242,6 +257,14 @@ export async function runQuery(o: AgentOptions, path: string, q: URLSearchParams
       const opponent = q.get("opponent") || null;
       if (!isChampionKey(champion) || !isPosition(position) || (opponent !== null && !isChampionKey(opponent))) return json({ error: "bad-request" }, 400);
       return json(await o.opgg.build(champion, position, opponent));
+    } catch (e: any) {
+      return json({ error: e.message }, 502);
+    }
+  }
+  if (path === "/api/browser/tabs" || path === "/api/browser/sites") {
+    if (!o.live) return json({ error: "not-found" }, 404);
+    try {
+      return json(path === "/api/browser/tabs" ? await o.live.tabs() : await o.live.sites());
     } catch (e: any) {
       return json({ error: e.message }, 502);
     }
@@ -353,8 +376,12 @@ export function startServer(o: AgentOptions) {
         }
         if (path === "/api/icon") {
           // a key that opens an app or a site wears that app's or site's own icon
-          const item = findItem(o.getLayout(), new URL(req.url).searchParams.get("item") ?? "");
-          const icon = item?.action?.type === "open" ? await o.icon?.(item.action.target) : null;
+          const q = new URL(req.url).searchParams;
+          const item = findItem(o.getLayout(), q.get("item") ?? "");
+          // or a site from your most visited, and only those
+          const site = q.get("site");
+          const target = item?.action?.type === "open" ? item.action.target : isSiteHost(site) && (await o.live?.sites())?.some((x) => x.host === site) ? `https://${site}/` : null;
+          const icon = target ? await o.icon?.(target) : null;
           return icon ? new Response(icon.bytes, { headers: { "content-type": icon.type, "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff" } }) : json({ error: "no-icon" }, 404);
         }
         const answer = await runQuery(o, path, new URL(req.url).searchParams);

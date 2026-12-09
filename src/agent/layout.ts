@@ -2,7 +2,7 @@ import { readJson, writeJson } from "./config";
 import { MEDIA_COMMANDS, parseCombo, type MediaCommand } from "./keys";
 
 export const CATEGORIES = ["app", "system", "media", "ai", "home", "game"] as const;
-export const WIDGETS = ["clock", "nowplaying", "mixer", "system", "weather", "speedtest", "onair", "claude", "spotify", "discord", "steam", "storage", "network", "lol", "cpu", "ram", "gpu", "disk"] as const;
+export const WIDGETS = ["clock", "nowplaying", "mixer", "system", "weather", "speedtest", "onair", "claude", "spotify", "discord", "steam", "storage", "network", "lol", "cpu", "ram", "gpu", "disk", "browser", "sites"] as const;
 export const MAX_TEXT = 2000;
 export const MAX_STEPS = 30;
 export const MAX_DELAY_MS = 10_000;
@@ -311,10 +311,9 @@ export function defaultLayout(spanish: boolean): Layout {
         icon: "world",
         apps: ["chrome", "msedge", "firefox", "brave", "opera", "vivaldi"],
         items: [
-          open("github", 1, 1, "GitHub", "brand-github", "app", "https://github.com"),
-          open("gmail", 2, 1, "Gmail", "mail", "app", "https://mail.google.com"),
-          open("calendar", 3, 1, s("Calendario", "Calendar"), "calendar", "app", "https://calendar.google.com"),
-          open("youtube", 4, 1, "YouTube", "brand-youtube", "app", "https://www.youtube.com"),
+          widget("web-browser", "browser", 1, 1, 4, 3, s("Pestañas", "Tabs"), "world"),
+          widget("web-sites", "sites", 5, 1, 4, 2, s("Más visitados", "Most visited"), "star"),
+          widget("web-playing", "nowplaying", 5, 3, 4, 1, s("Sonando", "Now playing"), "music"),
         ],
       },
     ],

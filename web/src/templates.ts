@@ -99,6 +99,8 @@ const WIDGET_LOOK: Record<WidgetKind, [icon: string, w: number, h: number]> = {
   spotify: ["brand-spotify", 3, 2], discord: ["brand-discord", 2, 2], steam: ["brand-steam", 2, 2],
   storage: ["database", 2, 1], network: ["network", 2, 1], lol: ["sword", 3, 2],
   cpu: ["cpu", 1, 1], ram: ["device-sd-card", 1, 1], gpu: ["device-desktop-analytics", 1, 1], disk: ["database", 1, 1],
+  browser: ["world", 4, 3],
+  sites: ["star", 4, 2],
 };
 
 /** The PC's library: common keys first, then every widget at its usual size. */

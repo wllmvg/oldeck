@@ -1,5 +1,6 @@
 import type { Input } from "./actions";
 import { callArgs, consentApp, type CallApp, type CallKey } from "./calls";
+import { BROWSER_APPS, browserArgs, tabName, tabTitle, topSites, type BrowserAction, type Site, type Tab, type TabOp } from "./browser";
 import { createClaude, type ClaudeSummary } from "./claude";
 import type { Place } from "./config";
 import { mediaKey, type MediaCommand } from "./keys";
@@ -50,6 +51,8 @@ export interface LiveState {
   speed: SpeedState;
   /** process name of the app in front on the PC ("Code", "chrome") */
   foreground: string | null;
+  /** the browser window used last and its tab, or null when no browser is open */
+  browser: { app: string; title: string } | null;
   /** apps using the microphone right now */
   onAir: { mic: string[] };
   /** recent Claude Code sessions and the usage estimate; null until the first read */
@@ -112,12 +115,20 @@ export interface Live extends Input {
   speedtest(): void;
   /** presses the app's own mute shortcut in its window; false when that app has no call open */
   callMute(app: CallApp, what?: CallKey): Promise<boolean>;
+  browser(a: BrowserAction): Promise<void>;
+  /** the tabs of every browser window, front window first */
+  tabs(): Promise<Tab[]>;
+  /** shows or closes a tab; false when it is gone */
+  tab(id: string, op: TabOp): Promise<boolean>;
+  /** the sites you visit most, from the history of the browser you used last */
+  sites(): Promise<Site[]>;
   lock(): Promise<void>;
   spotify(a: SpotifyAction): Promise<void>;
   emptyBin(): Promise<void>;
 }
 
 const POLL_MS = 1500;
+const SITES_MS = 10 * 60_000;
 /** polls (~6 s) that re-read the cover after a song change */
 const ART_CHECKS = 4;
 const round = (v: number, places = 2) => Math.round(v * 10 ** places) / 10 ** places;
@@ -156,6 +167,7 @@ const apps = (keys: unknown) => [...new Set((Array.isArray(keys) ? keys : []).ma
 
 export function createLive(helper: WinHelper, place: Place, spotify: Spotify, steam: Steam, lol: Lol) {
   let current: LiveState | null = null;
+  let sites: { app: string; at: number; list: Promise<Site[]> } | null = null;
   let art: { type: string; bytes: Uint8Array<ArrayBuffer> } | null = null;
   let artFor = "";
   let artData = "";
@@ -206,7 +218,7 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify, st
     spotifyDue = false;
     // temperatures every other poll: nvidia-smi is a process start each time
     const [raw] = await Promise.all([
-      helper.call<any>("state"),
+      helper.call<any>("state", { browsers: BROWSER_APPS }),
       readSpotify &&
         spotify.state().then(
           (s) => void ((spotifyState = s), (spotifyError = "")),
@@ -245,6 +257,7 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify, st
       weather: weather.get(),
       speed: speed.state(),
       foreground: typeof raw.fg === "string" ? raw.fg : null,
+      browser: Array.isArray(raw.browser) && typeof raw.browser[1] === "string" ? { app: String(raw.browser[0] ?? ""), title: tabTitle(raw.browser[1]) } : null,
       onAir: { mic: apps(raw.mic) },
       claude: claudeState,
       spotify: spotifyState,
@@ -295,6 +308,26 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify, st
       target === "master" ? helper.call<void>("master", { ...change }) : helper.call<void>("session", { pid: target, ...change }),
     speedtest: () => void speed.run(),
     callMute: (app, what) => helper.call<boolean>("sendto", callArgs(app, what)),
+    async browser(a) {
+      if (!(await helper.call<boolean>("sendto", browserArgs(a)))) throw new Error("no-browser");
+      await live.refresh(); // the new tab's title right away
+    },
+    async tabs() {
+      // the shown tab comes with its window title: "Inicio - YouTube - Google Chrome"
+      return (await helper.call<Tab[]>("tabs", { procs: BROWSER_APPS })).map((t) => ({ ...t, title: t.active ? tabTitle(t.title) : tabName(t.title) }));
+    },
+    async tab(id, op) {
+      // "id" is taken: the helper matches replies by it
+      const done = await helper.call<boolean>("tab", { procs: BROWSER_APPS, tab: id, op });
+      await live.refresh();
+      return done;
+    },
+    sites() {
+      const app = current?.browser?.app.toLowerCase() ?? "chrome";
+      // history changes slowly and reading it copies a big file: once every few minutes is plenty
+      if (!sites || sites.app !== app || Date.now() - sites.at > SITES_MS) sites = { app, at: Date.now(), list: topSites(app).catch(() => []) };
+      return sites.list;
+    },
     lock: () => helper.call<void>("lock"),
     async spotify(a) {
       await spotify.run(a, spotifyState?.now ?? null);

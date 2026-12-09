@@ -240,6 +240,7 @@ namespace Oldeck {
     [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int max);
+    [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr h);
     delegate bool EnumProc(IntPtr h, IntPtr l);
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
     [DllImport("user32.dll")] static extern bool LockWorkStation();
@@ -292,6 +293,34 @@ namespace Oldeck {
       }, IntPtr.Zero);
       return best != IntPtr.Zero ? best : strict ? IntPtr.Zero : any;
     }
+
+    /// <summary>The process name and title of the topmost window of one of procs (the browser you used last), or null.</summary>
+    public static string[] Top(string[] procs) {
+      IntPtr h = Find(procs, "", false);
+      if (h == IntPtr.Zero) return null;
+      StringBuilder sb = new StringBuilder(512);
+      GetWindowText(h, sb, 512);
+      uint pid;
+      GetWindowThreadProcessId(h, out pid);
+      return new string[] { ProcName(pid), sb.ToString() };
+    }
+
+    /// <summary>Every visible titled window of procs, front first, as [handle, process name].</summary>
+    public static List<object[]> All(string[] procs) {
+      List<object[]> found = new List<object[]>();
+      HashSet<string> names = new HashSet<string>(procs, StringComparer.OrdinalIgnoreCase);
+      EnumWindows(delegate (IntPtr h, IntPtr l) {
+        if (!IsWindowVisible(h) || GetWindowTextLength(h) == 0) return true;
+        uint pid;
+        GetWindowThreadProcessId(h, out pid);
+        string name = ProcName(pid);
+        if (name != null && names.Contains(name)) found.Add(new object[] { h.ToInt64(), name });
+        return true;
+      }, IntPtr.Zero);
+      return found;
+    }
+
+    public static void Show(long h) { Activate(new IntPtr(h)); }
 
     /// <summary>Brings a window of one of procs forward (titles matching prefer first; only those when strict), presses the keys, then gives focus back. False when there is no such window.</summary>
     public static bool SendTo(string[] procs, string prefer, bool strict, int[] vks) {
@@ -548,8 +577,46 @@ function Get-State {
     media    = $media
     sys      = [Oldeck.Sys]::Read()
     fg       = [Oldeck.Win]::Foreground()
+    browser  = [Oldeck.Win]::Top([string[]]$req.browsers)
     mic      = @([Oldeck.Privacy]::InUse('microphone'))
   }
+}
+
+# Browser tabs through UI Automation: the tab strip is the window's first Tab control, its tabs are TabItems
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$script:UIA = [Windows.Automation.AutomationElement]
+$script:stripCond = New-Object Windows.Automation.PropertyCondition ($UIA::ControlTypeProperty), ([Windows.Automation.ControlType]::Tab)
+$script:tabCond = New-Object Windows.Automation.PropertyCondition ($UIA::ControlTypeProperty), ([Windows.Automation.ControlType]::TabItem)
+$script:buttonCond = New-Object Windows.Automation.PropertyCondition ($UIA::ControlTypeProperty), ([Windows.Automation.ControlType]::Button)
+
+# each tab of every window of these browsers, front window first: @{ el; win; tab = @{ id; title; active; app } }
+function Find-Tabs([string[]]$procs) {
+  foreach ($w in [Oldeck.Win]::All($procs)) {
+    $root = $UIA::FromHandle([IntPtr][long]$w[0])
+    $strip = $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $stripCond)
+    if ($null -eq $strip) { continue }
+    foreach ($t in $strip.FindAll([Windows.Automation.TreeScope]::Descendants, $tabCond)) {
+      $sel = $null
+      $active = $t.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$sel) -and $sel.Current.IsSelected
+      # a tab's name can carry what Chrome says about it (memory, audio); the window title of the shown one is clean
+      $title = if ($active) { $root.Current.Name } else { $t.Current.Name }
+      @{ el = $t; win = [long]$w[0]; tab = @{ id = ($t.GetRuntimeId() -join '.'); title = $title; active = $active; app = $w[1] } }
+    }
+  }
+}
+
+function Set-Tab([string[]]$procs, [string]$id, [string]$op) {
+  $found = Find-Tabs $procs | Where-Object { $_.tab.id -eq $id } | Select-Object -First 1
+  if ($null -eq $found) { return $false }
+  if ($op -eq 'close') {
+    $close = $found.el.FindFirst([Windows.Automation.TreeScope]::Descendants, $buttonCond)
+    if ($null -eq $close) { return $false }
+    $close.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+  } else {
+    $found.el.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    [Oldeck.Win]::Show($found.win) # you picked it to look at it
+  }
+  $true
 }
 
 function Write-Reply($obj) {
@@ -579,6 +646,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         }
       }
       'emptybin' { [Oldeck.Disks]::EmptyBin() }
+      'tabs'    { $result = @(Find-Tabs ([string[]]$req.procs) | ForEach-Object { $_.tab }) }
+      'tab'     { $result = Set-Tab ([string[]]$req.procs) ([string]$req.tab) ([string]$req.op) }
       'pings'   {
         [Oldeck.Pinger]::Start([string]$req.host)
         $taken = [Oldeck.Pinger]::Take()
