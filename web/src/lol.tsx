@@ -337,12 +337,15 @@ function BuildView({ ctx, b, v, name }: { ctx: Ctx; b: LolBuild; v: string; name
 }
 
 /** Riot's tips for the matchup and your champion, and who it struggles against. */
+/** a champion's splash art, for a card to fade into */
+const splash = (key: string) => (key ? ({ "--splash": `url(https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${key}_0.jpg)` } as React.CSSProperties) : undefined);
+
 function TipsView({ ctx, b, v, name, keyOf }: { ctx: Ctx; b: LolBuild; v: string | undefined; name: (k: string) => string; keyOf: (n: string) => string }) {
   const { t } = ctx;
   return (
     <div className="lol-build lol-advice">
       {(b.tip || b.enemyTips.length > 0) && (
-        <section className="lol-card err">
+        <section className="lol-card err lol-splash" style={splash(b.opponent ?? "")}>
           <h4>
             <i className="ti ti-swords" aria-hidden="true" />
             {t.lolVs(name(b.opponent ?? ""))}
@@ -356,7 +359,7 @@ function TipsView({ ctx, b, v, name, keyOf }: { ctx: Ctx; b: LolBuild; v: string
         </section>
       )}
       {b.allyTips.length > 0 && (
-        <section className="lol-card ok">
+        <section className="lol-card ok lol-splash" style={splash(b.champion)}>
           <h4>
             <i className="ti ti-user" aria-hidden="true" />
             {t.lolPlaying(name(b.champion))}
@@ -379,7 +382,7 @@ function TipsView({ ctx, b, v, name, keyOf }: { ctx: Ctx; b: LolBuild; v: string
               <li key={c.name}>
                 <Champ v={v} k={keyOf(c.name)} size={28} name={c.name} />
                 <span>{c.name}</span>
-                <b>{Math.round(c.winRate * 100)}%</b>
+                <b className={c.winRate < 0.45 ? "err" : c.winRate < 0.49 ? "warn" : ""}>{Math.round(c.winRate * 100)}%</b>
               </li>
             ))}
           </ul>
@@ -405,41 +408,84 @@ function MineView({ ctx, champion, position, name }: { ctx: Ctx; champion: strin
       .then((d) => live && setM({ for: want, d }), (e) => live && setM({ for: want, error: e.message }));
     return () => void (live = false);
   }, [want]);
-  if (m?.for !== want || (!m.d && !m.error)) return null; // the build below already says "loading"
+  if (m?.for !== want || (!m.d && !m.error)) return <p className="w-sub">{t.loading}</p>;
   if (m.error) return <p className="w-sub lol-mine">{m.error === "no-client" ? t.lolMineNoClient : t.lolMineError}</p>;
   const { stats: s, average, advice, riotId, source } = m.d!;
   const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
+  const has = !!s && s.games > 0;
+  // the same lines the advice draws: green is fine, amber is worth work, red costs games
+  const csGoal = position === "jungle" ? 5 : position === "support" ? null : 6.5;
+  const tiles: { label: string; value: React.ReactNode; tone: string }[] = has
+    ? [
+        { label: t.lolGames, value: s.games, tone: "" },
+        { label: t.lolKda, value: <>{s.kills}/{s.deaths}/{s.assists} <small>({s.kda})</small></>, tone: s.kda >= 3.5 ? "ok" : s.deaths > 6 || s.kda < 2 ? "err" : "" },
+        { label: t.lolCsMin, value: s.csPerMin, tone: csGoal === null ? "" : s.csPerMin >= csGoal ? "ok" : "warn" },
+        { label: t.lolDmgMin, value: s.damagePerMin, tone: "" },
+        { label: t.lolWards, value: s.controlWards, tone: position === "jungle" || position === "support" ? (s.controlWards >= 2 ? "ok" : "warn") : "" },
+      ]
+    : [];
+  const ahead = has && average !== null ? s.winRate - average : null;
   return (
-    <section className="lol-mine">
-      <h4>{t.lolMine(name)}</h4>
-      <p className="w-sub">{source === "history" ? t.lolMineHistory(t.lolPositions[position]) : t.lolMineWho(riotId)}</p>
-      {s && s.games > 0 && (
-        <dl className="lol-mine-stats">
-          <dt>{t.lolGames}</dt>
-          <dd>{s.games}</dd>
-          <dt>{t.lolWinRate}</dt>
-          <dd title={average !== null ? t.lolAvg(pct(average)) : undefined}>{pct(s.winRate)}</dd>
-          <dt>{t.lolKda}</dt>
-          <dd>
-            {s.kills}/{s.deaths}/{s.assists} ({s.kda})
-          </dd>
-          <dt>{t.lolCsMin}</dt>
-          <dd>{s.csPerMin}</dd>
-          <dt>{t.lolDmgMin}</dt>
-          <dd>{s.damagePerMin}</dd>
-          <dt>{t.lolWards}</dt>
-          <dd>{s.controlWards}</dd>
-        </dl>
-      )}
-      {average !== null && s && s.games > 0 && <p className="w-sub">{t.lolAvg(pct(average))}</p>}
-      <ul className="lol-tips">
-        {advice.map((a, i) => (
-          <li key={i}>{t.lolAdvice[a.code](a.value ?? 0)}</li>
-        ))}
-      </ul>
+    <section className="lol-you">
+      <div className="lol-you-hero" style={{ "--splash": `url(https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${champion}_0.jpg)` } as React.CSSProperties}>
+        <span className="lol-you-name">
+          <b>{name}</b>
+          <small>
+            <RoleIcon role={position} /> {source === "history" ? t.lolMineHistory(t.lolPositions[position]) : t.lolMineWho(riotId)}
+          </small>
+        </span>
+        {has && (
+          <span className={`lol-ring ${ahead === null ? "" : ahead >= 0 ? "ok" : "err"}`} style={{ "--p": s.winRate, "--avg": average ?? 0 } as React.CSSProperties}>
+            <svg viewBox="0 0 80 80" aria-hidden="true">
+              <circle cx="40" cy="40" r="34" pathLength="1" />
+              <circle cx="40" cy="40" r="34" pathLength="1" className="fill" />
+              {average !== null && <circle cx="40" cy="40" r="34" pathLength="1" className="avg" />}
+            </svg>
+            <b>{pct(s.winRate)}</b>
+            <small>{t.lolWinRate}</small>
+          </span>
+        )}
+        {ahead !== null && (
+          <span className={`lol-you-vs ${ahead >= 0 ? "ok" : "err"}`}>
+            {ahead >= 0 ? "+" : "−"}
+            {Math.abs(Math.round(ahead * 1000) / 10)} · {t.lolAvg(pct(average!))}
+          </span>
+        )}
+      </div>
+      <div className="lol-you-body">
+        {has && (
+          <ul className="lol-you-stats">
+            {tiles.map((x, i) => (
+              <li key={x.label} className={x.tone} style={{ "--i": i } as React.CSSProperties}>
+                <small>{x.label}</small>
+                <b>{x.value}</b>
+              </li>
+            ))}
+          </ul>
+        )}
+        <ul className="lol-you-advice">
+          {advice.map((a, i) => (
+            <li key={i} className={ADVICE_LOOK[a.code][1]} style={{ "--i": i + tiles.length } as React.CSSProperties}>
+              <i className={`ti ti-${ADVICE_LOOK[a.code][0]}`} aria-hidden="true" />
+              <span>{t.lolAdvice[a.code](a.value ?? 0)}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   );
 }
+
+/** each piece of advice: its icon and whether it is good news, worth work, or costing games */
+const ADVICE_LOOK: Record<LolAdvice["code"], [string, string]> = {
+  few: ["info-circle", ""],
+  comfort: ["trophy", "ok"],
+  struggling: ["trending-down", "err"],
+  deaths: ["skull", "err"],
+  cs: ["coins", "warn"],
+  wards: ["eye", "warn"],
+  kda: ["flame", "ok"],
+};
 
 /** Your pool for this lane, best first against the enemy you chose: OP.GG's matchup this patch plus your own record. */
 function PickView(props: { ctx: Ctx; v: string | undefined; position: LolPosition; enemy: string | null; name: (k: string) => string; head: React.ReactNode; onChoose: (k: string) => void }) {

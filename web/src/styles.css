@@ -5734,3 +5734,322 @@ i.ti-brand-vscode.cl-app {
 .lol-tier.t3 {
   background: #60a5fa;
 }
+
+/* ---------- LoL: "best pick" sits on the card's edge, clear of the name and the score ---------- */
+.lol-picks {
+  padding-top: 8px;
+}
+.lol-option {
+  position: relative;
+}
+.lol-option .lol-best {
+  position: absolute;
+  top: -8px;
+  left: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+.lol-option-text b {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---------- LoL "Tú": the champion's art, your win rate as a ring, the rest as tiles ---------- */
+.lol-you {
+  display: grid;
+  grid-template-columns: minmax(200px, 0.8fr) minmax(0, 1.6fr);
+  gap: 12px;
+  min-height: 0;
+}
+.lol-you-hero {
+  position: relative;
+  display: grid;
+  align-content: space-between;
+  justify-items: start;
+  gap: 10px;
+  min-height: 210px;
+  padding: 14px;
+  border-radius: 16px;
+  overflow: hidden;
+  background:
+    linear-gradient(180deg, rgba(8, 6, 20, 0.15) 0%, rgba(8, 6, 20, 0.55) 45%, rgba(8, 6, 20, 0.95) 100%),
+    var(--splash) 70% 20% / cover no-repeat,
+    var(--key);
+  animation: pick-in 360ms var(--ease) both;
+}
+.lol-you-name {
+  display: grid;
+  gap: 2px;
+}
+.lol-you-name b {
+  font-size: 24px;
+  line-height: 1.1;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+}
+.lol-you-name small {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.78);
+}
+.lol-you-name .lol-role-icon {
+  width: 16px;
+  height: 16px;
+}
+.lol-ring {
+  --tone: var(--accent);
+  position: relative;
+  width: 86px;
+  height: 86px;
+  display: grid;
+  place-content: center;
+  text-align: center;
+}
+.lol-ring.ok {
+  --tone: var(--ok);
+}
+.lol-ring.err {
+  --tone: var(--err);
+}
+.lol-ring svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+.lol-ring circle {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 7;
+}
+.lol-ring circle.fill {
+  stroke: var(--tone);
+  stroke-linecap: round;
+  stroke-dasharray: var(--p) 1;
+  animation: ring-in 900ms var(--ease) both;
+}
+/* a white tick where the champion's average is */
+.lol-ring circle.avg {
+  stroke: #fff;
+  stroke-width: 11;
+  stroke-dasharray: 0.012 1;
+  stroke-dashoffset: calc(var(--avg) * -1 + 0.006);
+}
+@keyframes ring-in {
+  from {
+    stroke-dasharray: 0 1;
+  }
+}
+.lol-ring b {
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+.lol-ring small {
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.7);
+}
+.lol-you-vs {
+  padding: 3px 9px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: rgba(0, 0, 0, 0.55);
+}
+.lol-you-vs.ok {
+  color: var(--ok);
+}
+.lol-you-vs.err {
+  color: var(--err);
+}
+.lol-you-body {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+}
+.lol-you-stats,
+.lol-you-advice {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lol-you-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
+}
+.lol-you-stats li,
+.lol-you-advice li {
+  --tone: var(--text-2);
+  animation: pick-in 320ms var(--ease) both;
+  animation-delay: calc(var(--i) * 50ms);
+}
+.lol-you-stats li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--key);
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--tone) 70%, transparent);
+}
+.lol-you-stats small {
+  font-size: 10.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.lol-you-stats b {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lol-you-stats b small {
+  font-size: 12px;
+}
+.lol-you-stats li.ok b,
+.lol-you-advice li.ok i {
+  color: var(--ok);
+}
+.lol-you-stats li.warn b,
+.lol-you-advice li.warn i {
+  color: #fbbf24;
+}
+.lol-you-stats li.err b,
+.lol-you-advice li.err i {
+  color: var(--err);
+}
+.lol-you li.ok {
+  --tone: var(--ok);
+}
+.lol-you li.warn {
+  --tone: #fbbf24;
+}
+.lol-you li.err {
+  --tone: var(--err);
+}
+.lol-you-advice {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+.lol-you-advice li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 16%, transparent), transparent 70%), var(--key);
+  border: 1px solid color-mix(in srgb, var(--tone) 35%, transparent);
+}
+.lol-you-advice i {
+  flex: none;
+  font-size: 20px;
+  color: var(--text-2);
+}
+
+/* ---------- LoL "Consejos": each card fades into its champion's art ---------- */
+.lol-card.lol-splash {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--tone) 14%, #0c0a18) 0%, rgba(12, 10, 24, 0.94) 55%, rgba(12, 10, 24, 0.55) 100%),
+    var(--splash) 80% 20% / cover no-repeat,
+    var(--key);
+}
+.lol-advice .lol-card {
+  border-radius: 12px;
+  animation: pick-in 320ms var(--ease) both;
+}
+.lol-advice .lol-card:nth-child(2) {
+  animation-delay: 60ms;
+}
+.lol-advice .lol-card:nth-child(3) {
+  animation-delay: 120ms;
+}
+.lol-advice .lol-card h4 {
+  font-size: 11px;
+  color: var(--text);
+}
+.lol-advice .lol-card h4 i {
+  font-size: 16px;
+}
+.lol-advice .lol-tips {
+  list-style: none;
+  padding-left: 0;
+  gap: 8px;
+  color: var(--text);
+}
+.lol-advice .lol-tips li {
+  position: relative;
+  padding-left: 16px;
+}
+.lol-advice .lol-tips li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.5em;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  background: var(--tone);
+}
+.lol-counters b.err {
+  color: var(--err);
+}
+.lol-counters b.warn {
+  color: #fbbf24;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lol-you-hero,
+  .lol-you li,
+  .lol-ring circle.fill,
+  .lol-advice .lol-card {
+    animation: none;
+  }
+}
+/* five tiles in one row; the KDA ratio goes under the numbers */
+.lol-you-stats {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.lol-you-stats li {
+  padding: 7px 8px;
+}
+.lol-you-stats b {
+  font-size: 16px;
+}
+.lol-you-stats b small {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.lol-you-stats small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* the tone is the icon and the edge; the text stays readable (a global .err/.ok would color it) */
+.lol-you-advice li {
+  color: var(--text);
+  font-size: 12.5px;
+  padding: 8px 10px;
+}
+/* the cards share the width however many there are (a matchup has no counters card); in a grid the full-width
+   source line would keep an empty third column alive */
+.lol-pane .lol-advice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.lol-pane .lol-advice > .lol-card {
+  flex: 1 1 220px;
+}
+.lol-pane .lol-advice > .lol-source {
+  flex-basis: 100%;
+}
