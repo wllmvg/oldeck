@@ -81,7 +81,7 @@ function useSpellIcons(v: string) {
 
 function RuneRow({ icons, tree, runes }: { icons: Map<string, string> | null; tree: string; runes: string[] }) {
   const img = (n: string, size: number) => {
-    const src = icons?.get(n.toLowerCase());
+    const src = n ? icons?.get(n.toLowerCase()) : undefined;
     return src ? <img src={src} alt="" width={size} height={size} /> : null;
   };
   return (
@@ -275,6 +275,8 @@ function BuildView({ ctx, b, v, name }: { ctx: Ctx; b: LolBuild; v: string; name
   const { t } = ctx;
   const runes = useRuneIcons(v);
   const spells = useSpellIcons(v);
+  // OP.GG lists champions off their lanes (Irelia jungle) with no items or runes: say so instead of empty tiles
+  if (!b.core.length && !b.runes?.primary) return <p className="w-sub">{t.lolNoData}</p>;
   // the panel's tiles: the numbers first, then what to buy and how to level
   return (
     <div className="lol-build lol-tiles">
@@ -301,7 +303,7 @@ function BuildView({ ctx, b, v, name }: { ctx: Ctx; b: LolBuild; v: string; name
           ))}
         </b>
       </span>
-      {b.runes && (
+      {b.runes?.primary && (
         <section className="lol-tile wide">
           <h4>{t.lolRunes}</h4>
           <RuneRow icons={runes} tree={b.runes.primary} runes={b.runes.primaryRunes} />

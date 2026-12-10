@@ -6053,3 +6053,8 @@ i.ti-brand-vscode.cl-app {
 .lol-pane .lol-advice > .lol-source {
   flex-basis: 100%;
 }
+/* the list keeps its height: on a short screen the pane scrolls instead of cutting the second row */
+.lol-pane .lol-picks {
+  flex: none;
+  overflow: visible;
+}
