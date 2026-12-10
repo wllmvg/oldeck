@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Position } from "./opgg";
+import { readJson, writeJson } from "./config";
 
 /** shortcut: the default install folder only; read the client's command line if League lives elsewhere. */
 const INSTALL = "C:\\Riot Games\\League of Legends";
@@ -8,6 +9,8 @@ const GAME = "https://127.0.0.1:2999/liveclientdata/allgamedata";
 const DRAGON_RESPAWN = 300;
 const BARON_RESPAWN = 360;
 const FIRST_DRAGON = 300;
+/** the last account seen in the client, so your stats work with it closed */
+const ACCOUNT = "lol-account.json";
 
 /** the client's own names for roles → OP.GG's */
 const ROLE: Record<string, Position> = { top: "top", jungle: "jungle", middle: "mid", bottom: "adc", utility: "support" };
@@ -174,16 +177,25 @@ export function createLol(keyOf: () => Promise<(id: number) => string>, goldOf: 
     return loadingFrom(g, puuid, await keyOf().catch(() => () => ""));
   }
 
+  type Account = { gameName: string; tagLine: string; platform: string };
+  let saved: Account | null = null;
+
+  async function me(): Promise<Account | null> {
+    const r = await get("/lol-summoner/v1/current-summoner");
+    const s: any = r?.ok ? await r.json() : null;
+    if (!s?.gameName || !s?.tagLine) return null;
+    const settings = await readFile(join(INSTALL, "Config", "LeagueClientSettings.yaml"), "utf8").catch(() => "");
+    const platform = settings.match(/^\s*region:\s*"?(\w+)"?/m)?.[1] ?? "";
+    const found = { gameName: String(s.gameName), tagLine: String(s.tagLine), platform };
+    if (JSON.stringify(found) !== JSON.stringify(saved)) await writeJson(ACCOUNT, (saved = found)).catch(() => {});
+    return found;
+  }
+
   return {
     /** who is signed in to the client, and on which server; null while the client is closed */
-    async me(): Promise<{ gameName: string; tagLine: string; platform: string } | null> {
-      const r = await get("/lol-summoner/v1/current-summoner");
-      const s: any = r?.ok ? await r.json() : null;
-      if (!s?.gameName || !s?.tagLine) return null;
-      const settings = await readFile(join(INSTALL, "Config", "LeagueClientSettings.yaml"), "utf8").catch(() => "");
-      const platform = settings.match(/^\s*region:\s*"?(\w+)"?/m)?.[1] ?? "";
-      return { gameName: String(s.gameName), tagLine: String(s.tagLine), platform };
-    },
+    me,
+    /** the signed-in account, or the last one seen while the client is closed */
+    account: async (): Promise<Account | null> => (await me()) ?? (saved ??= await readJson<Account | null>(ACCOUNT, null).catch(() => null)),
     async state(): Promise<LolState | null> {
       const g = await game();
       if (g) return { phase: "game", select: null, game: g };

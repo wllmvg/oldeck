@@ -250,7 +250,7 @@ Widgets (`"kind": "widget"`, con `w` y `h` para el tamaño), que se tocan para a
 | `sites` | Los 8 sitios que más visitaste el último mes, con su icono, sacados del historial de Chrome, Edge, Brave o Vivaldi. El historial solo llega a tus teléfonos emparejados. |
 | `steam` | Amigos y descargas de Steam. |
 | `onair` | Qué apps usan el micrófono. |
-| `lol` | Selección de campeón y partida en curso de League of Legends. |
+| `lol` | Selección de campeón y partida en curso de League of Legends. En "Elegir" eliges tu rol y un rival (o tocas un enemigo en la selección) y ordena tus campeones más jugados de ese rol por su probabilidad estimada de ganar: el duelo contra ese campeón en OP.GG (ranked, parche actual) más cómo te va a ti con cada uno esta temporada; tocar uno abre su build. Funciona sin partida; con el cliente cerrado usa la última cuenta que vio. |
 
 </details>
 

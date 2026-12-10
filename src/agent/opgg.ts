@@ -158,6 +158,67 @@ export function rolesFrom(d: any, champions: Champion[]): Record<Position, strin
   return out;
 }
 
+/** One lane's meta: each champion's win rate and OP.GG tier (1 is strongest) this patch, by key. */
+export function metaFrom(d: any, champions: Champion[], position: Position): Map<string, { winRate: number; tier: number }> {
+  const byName = new Map(champions.flatMap((c) => [[norm(c.name), c.key], [norm(c.key), c.key]] as [string, string][]));
+  const out = new Map<string, { winRate: number; tier: number }>();
+  for (const c of d?.data?.positions?.[position] ?? []) {
+    const key = byName.get(norm(String(c.champion)));
+    if (key && !out.has(key)) out.set(key, { winRate: Number(c.win_rate) || 0.5, tier: Number(c.tier) || 0 });
+  }
+  return out;
+}
+
+export interface PickOption {
+  key: string;
+  /** your ranked games and win rate with it this season */
+  games: number;
+  myWinRate: number;
+  /** its win rate and tier in this lane this patch, when OP.GG lists it there */
+  laneWinRate: number | null;
+  tier: number | null;
+  /** its record against the chosen enemy this patch */
+  vsWinRate: number | null;
+  vsGames: number;
+  /** the estimated chance to win: the matchup, then how you do with it */
+  score: number;
+}
+
+/** games of meta each side of a matchup counts as, so a handful of games can't swing it */
+const MATCHUP_PRIOR = 40;
+/** the same for your own record on a champion */
+const MINE_PRIOR = 15;
+
+/**
+ * Your pool ranked for this lane: the champion's win rate against the enemy (pulled towards its lane average when there
+ * are few games), plus how much better or worse than even you do with it (pulled towards zero when you have few games).
+ */
+export function rankPicks(
+  pool: { key: string; mine: MyChampion }[],
+  meta: Map<string, { winRate: number; tier: number }>,
+  versus: Map<string, { win: number; play: number } | null>,
+): PickOption[] {
+  return pool
+    .map(({ key, mine }) => {
+      const lane = meta.get(key);
+      const base = lane?.winRate ?? 0.5;
+      const vs = versus.get(key) ?? null;
+      const matchup = vs ? (vs.win + MATCHUP_PRIOR * base) / (vs.play + MATCHUP_PRIOR) : base;
+      const you = (mine.winRate - 0.5) * (mine.games / (mine.games + MINE_PRIOR));
+      return {
+        key,
+        games: mine.games,
+        myWinRate: mine.winRate,
+        laneWinRate: lane?.winRate ?? null,
+        tier: lane?.tier ?? null,
+        vsWinRate: vs && vs.play ? Math.round((vs.win / vs.play) * 1000) / 1000 : null,
+        vsGames: vs?.play ?? 0,
+        score: Math.round((matchup + you) * 1000) / 1000,
+      };
+    })
+    .sort((a, b) => b.score - a.score);
+}
+
 export type RivalTag = { code: "wards" | "deaths" | "fights" | "new" | "main" | "losing" | "winning"; value: number };
 
 /** Their most played champions, games-weighted, as one player. */
@@ -273,10 +334,15 @@ export function createOpgg(spanish: boolean) {
     };
   }
 
+  /** OP.GG's guide for one lane matchup; its counters list holds this champion's record against each opponent */
+  const guide = (champion: string, position: Position, opponent: string) =>
+    cached(`guide:${champion}:${position}:${opponent}`, async () => JSON.parse(await call("lol_get_lane_matchup_guide", { position, my_champion: champion, opponent_champion: opponent })));
+  const versusOf = (j: any) => (j.data?.counters ?? []).find((c: any) => String(c.champion_name).toLowerCase() === String(j.opponent_champion).toLowerCase());
+
   async function matchup(champion: string, position: Position, opponent: string): Promise<LolBuild> {
-    const j = JSON.parse(await call("lol_get_lane_matchup_guide", { position, my_champion: champion, opponent_champion: opponent }));
+    const j = await guide(champion, position, opponent);
     const d = j.data ?? {};
-    const vs = (d.counters ?? []).find((c: any) => String(c.champion_name).toLowerCase() === String(j.opponent_champion).toLowerCase());
+    const vs = versusOf(j);
     const r = d.runes?.[0];
     return {
       champion,
@@ -322,19 +388,25 @@ export function createOpgg(spanish: boolean) {
       return new Map<number, MyChampion>((d?.data?.summoner?.most_champions?.champion_stats ?? []).map((s: any) => [Number(s.id), myChampionFrom(s)]));
     });
 
-  const roles = () =>
-    cached("roles", async () => {
-      const d = parseOpgg(
-        await call("lol_list_lane_meta_champions", { position: "all", desired_output_fields: POSITIONS.map((p) => `data.positions.${p}[].{champion,role_rate}`) }),
-      );
-      return rolesFrom(d, await champions());
-    });
+  const lanes = () =>
+    cached("lanes", async () =>
+      parseOpgg(
+        await call("lol_list_lane_meta_champions", { position: "all", desired_output_fields: POSITIONS.map((p) => `data.positions.${p}[].{champion,role_rate,win_rate,tier}`) }),
+      ),
+    );
+  const roles = async () => rolesFrom(await lanes(), await champions());
 
   return {
     champions,
     roles,
     ddragon,
     profile,
+    meta: async (position: Position) => metaFrom(await lanes(), await champions(), position),
+    /** a champion's wins and games against one opponent in this lane, this patch; null when OP.GG has none */
+    versus: async (champion: string, position: Position, opponent: string): Promise<{ win: number; play: number } | null> => {
+      const vs = versusOf(await guide(champion, position, opponent));
+      return vs ? { win: Number(vs.win) || 0, play: Number(vs.play) || 0 } : null;
+    },
     /** The build for a champion in a position; against a rival when one is given. Riot's tips come along. */
     build: (champion: string, position: Position, opponent: string | null) =>
       cached(`build:${champion}:${position}:${opponent ?? ""}`, async () => {

@@ -20,7 +20,10 @@ import { isDiscordId, isDiscordSecret, type Discord } from "./discord";
 import { discordPage } from "./discord-page";
 import { isSteamKey, type Steam } from "./steam";
 import { steamPage } from "./steam-page";
-import { adviceFrom, isChampionKey, isPosition, opggRegion, overallFrom, rivalTagsFrom, type Opgg } from "./opgg";
+import { adviceFrom, isChampionKey, isPosition, opggRegion, overallFrom, rankPicks, rivalTagsFrom, type Opgg } from "./opgg";
+/** the counter-pick tool looks at this many of your champions in the lane, each with at least this many games */
+const POOL_SIZE = 6;
+const POOL_MIN_GAMES = 2;
 import type { Lol } from "./lol";
 
 export interface AgentOptions {
@@ -216,7 +219,7 @@ export async function runQuery(o: AgentOptions, path: string, q: URLSearchParams
     const position = q.get("position");
     if (!isChampionKey(champion) || !isPosition(position)) return json({ error: "bad-request" }, 400);
     try {
-      const me = await o.lol.me();
+      const me = await o.lol.account();
       if (!me) return json({ error: "no-client" }, 409);
       const region = opggRegion(me.platform);
       if (!region) return json({ error: "no-region" }, 409);
@@ -228,6 +231,30 @@ export async function runQuery(o: AgentOptions, path: string, q: URLSearchParams
       return json({ error: e.message }, 502);
     }
   }
+  if (path === "/api/lol/pick") {
+    if (!o.opgg || !o.lol) return json({ error: "not-found" }, 404);
+    const position = q.get("position");
+    const enemy = q.get("enemy") || null;
+    if (!isPosition(position) || (enemy !== null && !isChampionKey(enemy))) return json({ error: "bad-request" }, 400);
+    try {
+      const me = await o.lol.account();
+      if (!me) return json({ error: "no-client" }, 409);
+      const region = opggRegion(me.platform);
+      if (!region) return json({ error: "no-region" }, 409);
+      const [mine, champions, roles, meta] = await Promise.all([o.opgg.profile(me.gameName, me.tagLine, region), o.opgg.champions(), o.opgg.roles(), o.opgg.meta(position)]);
+      const keyOf = new Map(champions.map((c) => [c.id, c.key]));
+      // your most played champions that are played in this lane
+      const pool = [...mine]
+        .map(([id, stats]) => ({ key: keyOf.get(id) ?? "", mine: stats }))
+        .filter((c) => c.key && c.key !== enemy && c.mine.games >= POOL_MIN_GAMES && roles[position].includes(c.key))
+        .sort((a, b) => b.mine.games - a.mine.games)
+        .slice(0, POOL_SIZE);
+      const versus = new Map(enemy ? await Promise.all(pool.map(async (c) => [c.key, await o.opgg!.versus(c.key, position, enemy).catch(() => null)] as const)) : []);
+      return json({ riotId: `${me.gameName}#${me.tagLine}`, picks: rankPicks(pool, meta, versus) });
+    } catch (e: any) {
+      return json({ error: e.message }, 502);
+    }
+  }
   if (path === "/api/lol/rival") {
     if (!o.opgg || !o.lol) return json({ error: "not-found" }, 404);
     const [gameName, tagLine] = (q.get("riotId") ?? "").split("#");
@@ -235,7 +262,7 @@ export async function runQuery(o: AgentOptions, path: string, q: URLSearchParams
     const position = q.get("position");
     if (!gameName || !tagLine || gameName.length > 32 || tagLine.length > 8 || !isChampionKey(champion) || (position && !isPosition(position))) return json({ error: "bad-request" }, 400);
     try {
-      const me = await o.lol.me();
+      const me = await o.lol.account();
       const region = me && opggRegion(me.platform);
       if (!region) return json({ error: "no-client" }, 409);
       const id = (await o.opgg.champions()).find((c) => c.key === champion)?.id;

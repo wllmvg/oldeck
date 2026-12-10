@@ -17,5 +17,5 @@ export type { SteamDownload, SteamFriend, SteamState } from "../../src/agent/ste
 export type { Drive, Storage } from "../../src/agent/live";
 export type { NetState, PingStats, Wifi } from "../../src/agent/net";
 export type { LolGame, LolPick, LolPlayer, LolSelect, LolState } from "../../src/agent/lol";
-export type { Advice as LolAdvice, Champion as LolChampion, LolBuild, MyChampion as LolMine, Position as LolPosition, RivalTag as LolRivalTag } from "../../src/agent/opgg";
+export type { Advice as LolAdvice, Champion as LolChampion, LolBuild, MyChampion as LolMine, PickOption as LolPickOption, Position as LolPosition, RivalTag as LolRivalTag } from "../../src/agent/opgg";
 export type { Lyrics, Playing, PlaylistInfo, SpotifyState, Track as SpotifyTrack } from "../../src/agent/spotify";

@@ -27,7 +27,7 @@ import { inflateRawSync } from "node:zlib";
 import { openVoice, SEARCH_MAX_AGE_MS, sealVoice, searchPage, VOICE_MAX_AGE_MS, webLink } from "../src/agent/voice";
 import { storageFrom, systemFrom, type Live } from "../src/agent/live";
 import { statsFrom, wifiFrom } from "../src/agent/net";
-import { adviceFrom, myChampionFrom, opggRegion, overallFrom, parseOpgg, rivalTagsFrom, rolesFrom } from "../src/agent/opgg";
+import { adviceFrom, metaFrom, myChampionFrom, opggRegion, overallFrom, parseOpgg, rankPicks, rivalTagsFrom, rolesFrom, type MyChampion } from "../src/agent/opgg";
 import { alertsFrom } from "../web/src/lolAlerts";
 import { newerScript, scanHosts } from "../web/src/agent";
 import { gameFrom, loadingFrom, selectFrom } from "../src/agent/lol";
@@ -1050,4 +1050,26 @@ test("isOldeck only matches an oldeck process", () => {
   const exe = String.raw`C:\Apps\oldeck.exe`;
   expect(isOldeck(String.raw`c:\apps\OLDECK.exe`, exe, exe)).toBe(true);
   expect(isOldeck(bun, `${bun} x.ts`, exe)).toBe(false);
+});
+
+test("rankPicks weighs the matchup and your own record, without trusting a few games", () => {
+  const mine = (games: number, winRate: number) => ({ games, winRate }) as MyChampion;
+  const meta = new Map([["Ahri", { winRate: 0.5, tier: 2 }], ["Viktor", { winRate: 0.5, tier: 1 }], ["Lux", { winRate: 0.5, tier: 3 }]]);
+  const picks = rankPicks(
+    [{ key: "Ahri", mine: mine(40, 0.5) }, { key: "Viktor", mine: mine(40, 0.5) }, { key: "Lux", mine: mine(2, 1) }],
+    meta,
+    new Map([["Ahri", { win: 40, play: 100 }], ["Viktor", { win: 60, play: 100 }], ["Lux", null]]),
+  );
+  expect(picks.map((p) => p.key)).toEqual(["Viktor", "Lux", "Ahri"]);
+  expect(picks[0]).toMatchObject({ vsWinRate: 0.6, vsGames: 100, tier: 1 });
+  // 2 wins in 2 games is a small bump, not 100%
+  expect(picks[1]!.score).toBeLessThan(0.6);
+  expect(picks[1]!.vsWinRate).toBeNull();
+  // no enemy chosen: your record and the lane decide
+  expect(rankPicks([{ key: "Ahri", mine: mine(30, 0.6) }, { key: "Lux", mine: mine(30, 0.4) }], meta, new Map()).map((p) => p.key)).toEqual(["Ahri", "Lux"]);
+});
+
+test("metaFrom maps OP.GG's lane list to champion keys", () => {
+  const m = metaFrom({ data: { positions: { mid: [{ champion: "Twisted Fate", win_rate: 0.52, tier: 1 }, { champion: "Nadie", win_rate: 0.5, tier: 2 }] } } }, [{ id: 4, key: "TwistedFate", name: "Twisted Fate" }], "mid");
+  expect([...m]).toEqual([["TwistedFate", { winRate: 0.52, tier: 1 }]]);
 });

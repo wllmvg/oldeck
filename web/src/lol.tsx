@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { alertsFrom, type LolAlert } from "./lolAlerts";
-import type { Item, LolAdvice, LolBuild, LolChampion, LolGame, LolMine, LolPlayer, LolPosition, LolRivalTag, LolState } from "./types";
+import type { Item, LolAdvice, LolBuild, LolChampion, LolGame, LolMine, LolPickOption, LolPlayer, LolPosition, LolRivalTag, LolState } from "./types";
 import { Title, type Ctx } from "./widgets";
 
 const POSITIONS: LolPosition[] = ["top", "jungle", "mid", "adc", "support"];
@@ -419,6 +419,60 @@ function MineView({ ctx, champion, position, name }: { ctx: Ctx; champion: strin
   );
 }
 
+/** Your pool for this lane, best first against the enemy you chose: OP.GG's matchup this patch plus your own record. */
+function PickView(props: { ctx: Ctx; v: string | undefined; position: LolPosition; enemy: string | null; name: (k: string) => string; head: React.ReactNode; onChoose: (k: string) => void }) {
+  const { ctx, v, position, enemy, name } = props;
+  const { t } = ctx;
+  const want = `${position}|${enemy ?? ""}`;
+  const [d, setD] = useState<{ for: string; picks?: LolPickOption[]; error?: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    setD({ for: want });
+    fetch(`/api/lol/pick?${new URLSearchParams({ position, ...(enemy ? { enemy } : {}) })}`)
+      .then(async (res) => (res.ok ? res.json() : Promise.reject(new Error((await res.json().catch(() => ({})))?.error ?? String(res.status)))))
+      .then((r) => live && setD({ for: want, picks: r.picks }), (e) => live && setD({ for: want, error: e.message }));
+    return () => void (live = false);
+  }, [want]);
+  const pct = (x: number) => `${Math.round(x * 100)}%`;
+  const ready = d?.for === want ? d : null;
+  return (
+    <div className="lol-pane lol-pickpane" key="pick">
+      {props.head}
+      <p className="lol-pick-title">{enemy ? t.lolPickVs(name(enemy), t.lolPositions[position]) : t.lolPickPool(t.lolPositions[position])}</p>
+      {!ready?.picks && !ready?.error && <p className="w-sub">{enemy ? t.lolPickLoading : t.loading}</p>}
+      {ready?.error && <p className="w-sub">{ready.error === "no-client" ? t.lolPickNoClient : t.lolMineError}</p>}
+      {ready?.picks?.length === 0 && <p className="w-sub">{t.lolPickEmpty(t.lolPositions[position])}</p>}
+      {!!ready?.picks?.length && (
+        <ol className="lol-picks">
+          {ready.picks.map((p, i) => (
+            <li key={p.key} style={{ "--i": i } as React.CSSProperties}>
+              <button className={`lol-option${i === 0 ? " best" : ""}`} onClick={() => props.onChoose(p.key)} aria-label={`${name(p.key)}: ${t.lolPickChance(pct(p.score))}`}>
+                <Champ v={v} k={p.key} size={44} />
+                <span className="lol-option-text">
+                  <b>
+                    {name(p.key)}
+                    {i === 0 && <small className="lol-best">{t.lolPickBest}</small>}
+                  </b>
+                  <small className="w-sub">
+                    {enemy && (p.vsWinRate !== null ? `${t.lolVsShort} ${name(enemy)} ${pct(p.vsWinRate)}` : t.lolPickNoVs)}
+                    {enemy && p.tier ? " · " : ""}
+                    {p.tier ? t.lolTier(p.tier) : ""}
+                  </small>
+                  <small className="w-sub">{t.lolPickYou(pct(p.myWinRate), p.games)}</small>
+                </span>
+                <span className={`lol-score ${p.score >= 0.52 ? "good" : p.score < 0.48 ? "bad" : ""}`} title={t.lolPickChance(pct(p.score))}>
+                  {pct(p.score)}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+      <p className="w-sub lol-source">{t.lolPickSource}</p>
+    </div>
+  );
+}
+
 export function LolFull({ ctx }: { ctx: Ctx }) {
   const s = ctx.live?.lol;
   const cat = useCatalog();
@@ -429,7 +483,7 @@ export function LolFull({ ctx }: { ctx: Ctx }) {
   const [position, setPosition] = useState<LolPosition | null>(null);
   const [rival, setRival] = useState<string | null>(null);
   const [picking, setPicking] = useState<"champion" | "rival" | null>(null);
-  const [tab, setTab] = useState<"now" | "build" | "tips" | "me">("now");
+  const [tab, setTab] = useState<"now" | "pick" | "build" | "tips" | "me">("now");
   useEffect(() => setPosition(null), [a.position]); // a role swap in champion select resets your pick
   useEffect(() => setChampion(null), [a.champion]);
   useEffect(() => setRival(null), [a.rival]);
@@ -467,28 +521,27 @@ export function LolFull({ ctx }: { ctx: Ctx }) {
       />
     );
   const inGame = !!s?.game;
-  const shown = !inGame && tab === "now" ? "build" : tab;
+  // outside a match the page opens on choosing your champion; in one, on what is happening now
+  const shown = !inGame && tab === "now" ? "pick" : inGame && tab === "pick" ? "now" : tab;
   const tabs = (
     <span className="lol-tabs" role="tablist">
-      {(inGame ? (["now", "build", "tips", "me"] as const) : (["build", "tips", "me"] as const)).map((x) => (
+      {(inGame ? (["now", "build", "tips", "me"] as const) : (["pick", "build", "tips", "me"] as const)).map((x) => (
         <button key={x} role="tab" aria-selected={shown === x} className={shown === x ? "on" : ""} onClick={() => setTab(x)}>
           {t.lolTabs[x]}
         </button>
       ))}
     </span>
   );
-  const controls = (
-    <div className="lol-controls">
-      <button className="lol-chip" onClick={() => setPicking("champion")}>
-        <Champ v={v} k={c} size={28} /> {c ? name(c) : t.lolPickChampion}
-      </button>
-      <span className="lol-roles" role="group" aria-label={t.lolRole}>
+  const roleGroup = (
+    <span className="lol-roles" role="group" aria-label={t.lolRole}>
         {POSITIONS.map((x) => (
           <button key={x} className={p === x ? "on" : ""} aria-pressed={p === x} aria-label={t.lolPositions[x]} title={t.lolPositions[x]} onClick={() => setPosition(x)}>
             <i className={`ti ti-${POSITION_ICONS[x]}`} aria-hidden="true" />
           </button>
         ))}
-      </span>
+    </span>
+  );
+  const rivalChip = (
       <span className="lol-chip">
         <button className="lol-chip-main" onClick={() => setPicking("rival")}>
           {r ? <Champ v={v} k={r} size={28} /> : <i className="ti ti-swords" aria-hidden="true" />} {r ? `${t.lolVsShort} ${name(r)}` : t.lolPickRival}
@@ -499,10 +552,36 @@ export function LolFull({ ctx }: { ctx: Ctx }) {
           </button>
         )}
       </span>
+  );
+  const controls = (
+    <div className="lol-controls">
+      <button className="lol-chip" onClick={() => setPicking("champion")}>
+        <Champ v={v} k={c} size={28} /> {c ? name(c) : t.lolPickChampion}
+      </button>
+      {roleGroup}
+      {rivalChip}
     </div>
   );
   const pane =
-    shown === "me" ? (
+    shown === "pick" ? (
+      <PickView
+        ctx={ctx}
+        v={v}
+        position={p}
+        enemy={r || null}
+        name={name}
+        // with no match the controls share the tabs' row, so the cards get the height
+        head={
+          s && (
+            <div className="lol-controls">
+              {roleGroup}
+              {rivalChip}
+            </div>
+          )
+        }
+        onChoose={(k) => (setChampion(k), setTab("build"))}
+      />
+    ) : shown === "me" ? (
       <div className="lol-pane" key="me">
         {c ? <MineView ctx={ctx} champion={c} position={p} name={name(c)} /> : <p className="w-sub">{t.lolPickFirst}</p>}
       </div>
@@ -631,11 +710,31 @@ export function LolFull({ ctx }: { ctx: Ctx }) {
       </div>
     );
   }
+  if (!s)
+    return (
+      <div className="lol-full idle">
+        <section className="lol-main">
+          <span className="lol-head">
+            {shown === "pick" ? (
+              <span className="lol-controls">
+                {roleGroup}
+                {rivalChip}
+              </span>
+            ) : (
+              <span className="w-sub lol-idle">
+                <i className="ti ti-moon" aria-hidden="true" /> {t.lolIdle}
+              </span>
+            )}
+            {tabs}
+          </span>
+          {pane}
+        </section>
+      </div>
+    );
   return (
     <div className="lol-full">
       <section className="lol-side">
-        {!s && <p className="w-sub">{t.lolIdleLong}</p>}
-        {s?.select && (
+        {s.select && (
           <>
             <p className="lol-phase">
               {s.phase === "loading" ? t.lolLoading : `${t.lolSelect} · ${mmss(s.select.timeLeft)}`}
