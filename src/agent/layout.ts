@@ -2,7 +2,7 @@ import { readJson, writeJson } from "./config";
 import { MEDIA_COMMANDS, parseCombo, type MediaCommand } from "./keys";
 
 export const CATEGORIES = ["app", "system", "media", "ai", "home", "game"] as const;
-export const WIDGETS = ["clock", "nowplaying", "mixer", "system", "weather", "speedtest", "onair", "claude", "spotify", "discord", "steam", "storage", "network", "lol", "cpu", "ram", "gpu", "disk", "browser", "sites", "status", "servers", "tasks", "git", "branches"] as const;
+export const WIDGETS = ["clock", "nowplaying", "mixer", "system", "weather", "speedtest", "onair", "claude", "spotify", "discord", "steam", "storage", "network", "lol", "cpu", "ram", "gpu", "disk", "browser", "sites", "status", "servers", "tasks", "git", "branches", "soundboard"] as const;
 export const MAX_TEXT = 2000;
 export const MAX_STEPS = 30;
 export const MAX_DELAY_MS = 10_000;
@@ -258,7 +258,7 @@ export function defaultLayout(spanish: boolean): Layout {
         apps: ["discord"],
         items: [
           widget("discord", "discord", 1, 1, 5, 3, "Discord", "brand-discord"),
-          widget("onair", "onair", 6, 1, 3, 3, "On Air", "broadcast"),
+          widget("soundboard", "soundboard", 6, 1, 3, 3, s("Sonidos", "Soundboard"), "volume"),
         ],
       },
       {

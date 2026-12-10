@@ -192,6 +192,10 @@ export async function runCommand(o: AgentOptions, msg: any): Promise<Result | nu
       if (!o.live || !isSiteHost(msg.host)) return reply(false, "bad-request");
       if (!(await o.live.sites()).some((x) => x.host === msg.host)) return reply(false, "no-site");
       return attempt(() => o.run({ type: "open", target: `https://${msg.host}/` }));
+    case "discord.sound":
+      if (typeof msg.guild !== "string" || typeof msg.sound !== "string") return reply(false, "bad-request");
+      if (!o.discord) return reply(false, "no-discord");
+      return attempt(() => o.discord!.play(msg.guild, msg.sound));
     case "discord.leave":
       if (!o.discord) return reply(false, "no-discord");
       return attempt(() => o.discord!.leave());
@@ -487,6 +491,7 @@ export function startServer(o: AgentOptions) {
         if (o.claude) ws.send(JSON.stringify({ type: "asks", asks: o.claude.asks.list() }));
         if (o.power?.shutdownAt) ws.send(JSON.stringify({ type: "shutdown", at: o.power.shutdownAt }));
         if (o.discord) ws.send(JSON.stringify({ type: "discord", discord: o.discord.state() }));
+        if (o.discord) ws.send(JSON.stringify({ type: "sounds", sounds: o.discord.sounds() }));
         const state = o.live?.state();
         if (state) ws.send(JSON.stringify({ type: "state", state }));
         o.live?.refresh();

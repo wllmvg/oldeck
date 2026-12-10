@@ -93,7 +93,11 @@ const lol = createLol(async () => {
 });
 const steam = createSteam();
 await steam.loaded;
-const discord = createDiscord(settings.port, () => server.publish("all", JSON.stringify({ type: "discord", discord: discord.state() })));
+const discord = createDiscord(
+  settings.port,
+  () => server.publish("all", JSON.stringify({ type: "discord", discord: discord.state() })),
+  () => server.publish("all", JSON.stringify({ type: "sounds", sounds: discord.sounds() })),
+);
 await discord.loaded;
 const dev = createDev(() => live.devChanged());
 const { live, start: startLive } = createLive(helper, settings.weather, spotify, steam, lol, dev);

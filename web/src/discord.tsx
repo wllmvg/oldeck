@@ -1,4 +1,5 @@
-import type { DiscordMember, DiscordState, Item } from "./types";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { DiscordMember, DiscordSound, DiscordState, Item } from "./types";
 import { Title, type Ctx } from "./widgets";
 
 /** Mute and deafen: straight through Discord when linked, its shortcuts otherwise. */
@@ -112,6 +113,102 @@ export function DiscordFull({ ctx }: { ctx: Ctx }) {
           </ul>
         )}
       </section>
+    </div>
+  );
+}
+
+/** The call's server first, then Discord's own sounds, then the rest. */
+function bySource(sounds: DiscordSound[], guild: string) {
+  const rank = (s: DiscordSound) => (s.guild === guild ? 0 : s.guild === "0" ? 1 : 2);
+  return [...sounds].sort((a, b) => rank(a) - rank(b));
+}
+
+/** A button per sound; it glows for a moment after it plays. */
+function SoundButtons({ sounds, ctx, fit }: { sounds: DiscordSound[]; ctx: Ctx; fit?: boolean }) {
+  const [played, setPlayed] = useState("");
+  const list = useRef<HTMLUListElement>(null);
+  // on the card, a button that would be cut in half is left out (the full view has them all)
+  useLayoutEffect(() => {
+    const ul = list.current;
+    if (!fit || !ul) return;
+    const run = () => {
+      const items = [...ul.children] as HTMLElement[];
+      for (const li of items) li.hidden = false;
+      let over = false;
+      for (const li of items) li.hidden = over ||= li.offsetTop + li.offsetHeight > ul.clientHeight + 1;
+    };
+    run();
+    const ro = new ResizeObserver(run);
+    ro.observe(ul);
+    return () => ro.disconnect();
+  }, [fit, sounds]);
+  const play = async (s: DiscordSound) => {
+    const r = await ctx.send({ type: "discord.sound", guild: s.guild, sound: s.id });
+    if (!r.ok) return;
+    setPlayed(s.id);
+    setTimeout(() => setPlayed((p) => (p === s.id ? "" : p)), 900);
+  };
+  return (
+    <ul className="sb-grid" ref={list}>
+      {sounds.map((s) => (
+        <li key={s.id}>
+          <button
+            className={`sb-btn ${played === s.id ? "played" : ""}`}
+            onClick={(e) => {
+              e.stopPropagation(); // on the grid, the tap plays the sound instead of opening the widget
+              void play(s);
+            }}
+          >
+            <i className="ti ti-player-play" aria-hidden="true" />
+            <span>{s.name}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function SoundsGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
+  const d = ctx.discord;
+  const sounds = ctx.sounds ?? [];
+  const guild = d?.channel?.guildId ?? "";
+  // the card holds the ones you can play without Nitro: your call's server and Discord's own
+  const near = bySource(sounds, guild).filter((s) => s.guild === guild || s.guild === "0");
+  const empty = Empty({ ctx, d });
+  return (
+    <>
+      <Title item={item} />
+      {sounds.length === 0 ? (
+        <div className="dc-empty">{empty ?? <p className="w-sub">{ctx.t.sbNone}</p>}</div>
+      ) : (
+        <>
+          <SoundButtons sounds={near.length ? near : sounds} ctx={ctx} fit />
+          {!d?.channel && <p className="w-sub sb-hint">{ctx.t.sbCall}</p>}
+        </>
+      )}
+    </>
+  );
+}
+
+export function SoundsFull({ ctx }: { ctx: Ctx }) {
+  const d = ctx.discord;
+  const sounds = ctx.sounds ?? [];
+  const guild = d?.channel?.guildId ?? "";
+  if (sounds.length === 0) return <div className="center">{Empty({ ctx, d }) ?? <p className="w-sub">{ctx.t.sbNone}</p>}</div>;
+  const groups = new Map<string, DiscordSound[]>();
+  for (const s of bySource(sounds, guild)) {
+    const name = s.guild === "0" ? ctx.t.sbDiscord : s.server || ctx.t.sbOthers;
+    groups.set(name, [...(groups.get(name) ?? []), s]);
+  }
+  return (
+    <div className="sb-full">
+      {!d?.channel && <p className="w-sub sb-hint">{ctx.t.sbCall}</p>}
+      {[...groups].map(([name, list]) => (
+        <section key={name}>
+          <h2>{name}</h2>
+          <SoundButtons sounds={list} ctx={ctx} />
+        </section>
+      ))}
     </div>
   );
 }

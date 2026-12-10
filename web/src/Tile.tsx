@@ -12,7 +12,7 @@ const WIDGET_CAT: Record<string, string> = {
   system: "system", speedtest: "system", storage: "system", network: "system", cpu: "system", ram: "system", gpu: "system", disk: "system", status: "system",
   nowplaying: "media", mixer: "media", spotify: "media", onair: "media",
   claude: "ai", browser: "app", servers: "system", tasks: "app", git: "app", branches: "app",
-  lol: "game", steam: "game", discord: "game",
+  lol: "game", steam: "game", discord: "game", soundboard: "game",
 };
 const INLINE = new Set(["lol"]);
 export const catOf = (item: Pick<Item, "category" | "widget">) => item.category ?? WIDGET_CAT[item.widget ?? ""] ?? "app";

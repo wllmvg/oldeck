@@ -43,10 +43,28 @@ export interface DiscordState {
   user: string;
   /** mute and deafen go through Discord itself, not its shortcuts */
   canControl: boolean;
-  channel: { name: string; guild: string } | null;
+  channel: { name: string; guild: string; guildId: string } | null;
   members: DiscordMember[];
   mute: boolean;
   deaf: boolean;
+}
+
+/** A soundboard sound you can play in the call; `guild` "0" is one of Discord's own. */
+export interface DiscordSound {
+  id: string;
+  guild: string;
+  server: string;
+  name: string;
+}
+
+/** Discord's soundboard list → the sounds you can use, with their server's name. */
+export function soundsFrom(raw: any, guilds: { id: string; name: string }[]): DiscordSound[] {
+  if (!Array.isArray(raw)) return [];
+  const names = new Map(guilds.map((g) => [g.id, g.name]));
+  return raw
+    // Discord's own sounds have short ids ("1" quack, "2" airhorn…) and guild "0"
+    .filter((s) => s && s.available !== false && /^\d{1,21}$/.test(String(s.sound_id)) && (s.guild_id === "0" || isDiscordId(String(s.guild_id))))
+    .map((s) => ({ id: String(s.sound_id), guild: String(s.guild_id), server: names.get(String(s.guild_id)) ?? "", name: String(s.name ?? "").slice(0, 60) }));
 }
 
 /** IPC frames: opcode and length as little-endian int32, then JSON. */
@@ -103,12 +121,13 @@ export function pickVoiceChannel<T extends { people: number }>(channels: T[]): T
 }
 
 /** Talks to the Discord app on this PC over its local RPC pipe: the voice channel you are in, who speaks, mute and deafen. */
-export function createDiscord(port: number, onChange: () => void) {
+export function createDiscord(port: number, onChange: () => void, onSounds: () => void = () => {}) {
   let saved: Saved = {};
   let sock: net.Socket | null = null;
   let ready = false;
   let me = "";
-  let channel: { id: string; name: string; guild: string } | null = null;
+  let channel: { id: string; name: string; guild: string; guildId: string } | null = null;
+  let sounds: DiscordSound[] = [];
   let members = new Map<string, DiscordMember>();
   let voice = { mute: false, deaf: false };
   const pending = new Map<string, { resolve: (d: any) => void; reject: (e: Error) => void }>();
@@ -144,6 +163,7 @@ export function createDiscord(port: number, onChange: () => void) {
     sock = null;
     ready = false;
     channel = null;
+    if (sounds.length) (sounds = []), onSounds();
     members = new Map();
     for (const p of pending.values()) p.reject(new Error("Discord closed"));
     pending.clear();
@@ -259,6 +279,7 @@ export function createDiscord(port: number, onChange: () => void) {
     }
     const c = await send("GET_SELECTED_VOICE_CHANNEL");
     await follow(c?.id ?? null, c);
+    if (!c) void loadSounds();
   }
 
   const CHANNEL_EVENTS = ["VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP"];
@@ -276,12 +297,24 @@ export function createDiscord(port: number, onChange: () => void) {
     const c = known ?? (await send("GET_CHANNEL", { channel_id: id }));
     const guild = c.guild_id ? ((await send("GET_GUILD", { guild_id: c.guild_id }).catch(() => null))?.name ?? "") : "";
     const fresh = channel?.id !== id;
-    channel = { id, name: c.name ?? "", guild };
+    channel = { id, name: c.name ?? "", guild, guildId: String(c.guild_id ?? "") };
     members = new Map((c.voice_states ?? []).map((v: any) => [String(v.user?.id), memberFrom(v)]));
     const mine = members.get(me);
     if (mine && !canControl()) voice = { mute: mine.mute, deaf: mine.deaf };
     if (fresh) for (const e of CHANNEL_EVENTS) await send("SUBSCRIBE", { channel_id: id }, e);
     changed();
+    if (fresh) void loadSounds(); // new sounds may have been added since
+  }
+
+  /** The soundboard sounds this account can use; Discord has no event for changes, so it is read again on each call. */
+  async function loadSounds() {
+    try {
+      const guilds = (await send("GET_GUILDS"))?.guilds ?? [];
+      sounds = soundsFrom(await send("GET_SOUNDBOARD_SOUNDS"), guilds);
+      onSounds();
+    } catch (e: any) {
+      console.error(`[discord] sounds: ${e.message}`);
+    }
   }
 
   /** Keeps trying in the background: Discord may open after the agent. */
@@ -365,6 +398,16 @@ export function createDiscord(port: number, onChange: () => void) {
       await send("SELECT_VOICE_CHANNEL", { channel_id: null, force: true });
     },
 
+    sounds: () => sounds,
+
+    /** Plays a soundboard sound in your call: only one from the list Discord gave. */
+    async play(guild: string, id: string): Promise<void> {
+      if (!canControl()) throw new Error("no-discord");
+      if (!channel) throw new Error("no-call");
+      if (!sounds.some((s) => s.id === id && s.guild === guild)) throw new Error("no-sound");
+      await send("PLAY_SOUNDBOARD_SOUND", { guild_id: guild, sound_id: id });
+    },
+
     /** Toggles mute or deafen inside Discord; false when that needs the shortcut instead. */
     async toggle(what: "mute" | "deaf"): Promise<boolean> {
       if (!canControl()) return false;
@@ -381,7 +424,7 @@ export function createDiscord(port: number, onChange: () => void) {
         connected: ready,
         user: saved.user ?? "",
         canControl: canControl(),
-        channel: channel && { name: channel.name, guild: channel.guild },
+        channel: channel && { name: channel.name, guild: channel.guild, guildId: channel.guildId },
         members: [...members.values()],
         mute: voice.mute,
         deaf: voice.deaf,

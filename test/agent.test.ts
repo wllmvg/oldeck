@@ -12,7 +12,7 @@ import { withHook } from "../src/agent/claude-hooks";
 import { createSpotify, parseAction, parseLrc } from "../src/agent/spotify";
 import { consentApp } from "../src/agent/calls";
 import { iconLinks } from "../src/agent/icons";
-import { decodeFrames, encodeFrame, findGuild, isDiscordId, memberFrom, pickVoiceChannel } from "../src/agent/discord";
+import { decodeFrames, encodeFrame, findGuild, isDiscordId, memberFrom, pickVoiceChannel, soundsFrom } from "../src/agent/discord";
 import { downloadFrom, friendsFrom, parseVdf } from "../src/agent/steam";
 import type { PhoneSettings } from "../src/agent/config";
 import { hostAllowed, lanAddresses } from "../src/agent/guard";
@@ -583,6 +583,22 @@ describe("spotify", () => {
 });
 
 describe("discord", () => {
+  test("soundboard: only usable sounds, with their server name", () => {
+    const raw = [
+      { name: "Hi", sound_id: "1200656054309097633", guild_id: "567209764853907466", available: true },
+      { name: "quack", sound_id: "1", guild_id: "0", available: true },
+      { name: "Ducky", sound_id: "1230286007060926525", guild_id: "0", available: true },
+      { name: "Locked", sound_id: "1350313818819006484", guild_id: "567209764853907466", available: false },
+      { name: "Bad", sound_id: "1399579607329411206", guild_id: "x" },
+      { name: "Worse", sound_id: "1; drop", guild_id: "0" },
+    ];
+    expect(soundsFrom(raw, [{ id: "567209764853907466", name: "Blitz" }])).toEqual([
+      { id: "1200656054309097633", guild: "567209764853907466", server: "Blitz", name: "Hi" },
+      { id: "1", guild: "0", server: "", name: "quack" },
+      { id: "1230286007060926525", guild: "0", server: "", name: "Ducky" },
+    ]);
+    expect(soundsFrom(null, [])).toEqual([]);
+  });
   test("pipe frames survive being split and joined", () => {
     const both = Buffer.concat([encodeFrame(1, { a: 1 }), encodeFrame(3, { b: "ñ" })]);
     const first = decodeFrames(both.subarray(0, 20));

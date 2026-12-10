@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Ask, DiscordState, LiveState, PhoneSettings } from "./types";
+import type { Ask, DiscordSound, DiscordState, LiveState, PhoneSettings } from "./types";
 
 /** text "" = Alexa stopped listening; open = still waiting for the next command; detail = longer text to read ("muéstrame la letra") */
 export type Voice = { id: number; text: string; open: boolean; detail: string };
@@ -76,6 +76,7 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
   const [asks, setAsks] = useState<Ask[]>([]);
   // undefined until the agent says; null when Discord is not set up on the PC
   const [discord, setDiscord] = useState<DiscordState | null | undefined>(undefined);
+  const [sounds, setSounds] = useState<DiscordSound[]>([]);
   // Alexa's latest answer; the id tells a repeated sentence apart from the same one still on screen
   const [voice, setVoice] = useState<Voice | null>(null);
   const [goto, setGoto] = useState<Goto | null>(null);
@@ -117,6 +118,7 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
         else if (msg.type === "settings") setSettings(msg.settings);
         else if (msg.type === "asks") setAsks(msg.asks);
         else if (msg.type === "discord") setDiscord(msg.discord);
+        else if (msg.type === "sounds") setSounds(Array.isArray(msg.sounds) ? msg.sounds : []);
         else if (msg.type === "voice") setVoice({ id: Date.now(), text: String(msg.text ?? ""), open: !!msg.open, detail: String(msg.detail ?? "") });
         else if (msg.type === "claudeDone") setDone({ id: Date.now(), sessionId: String(msg.sessionId ?? ""), project: String(msg.project ?? "") });
         else if (msg.type === "goto") setGoto({ id: Date.now(), page: typeof msg.page === "string" ? msg.page : "", pin: typeof msg.pin === "boolean" ? msg.pin : undefined });
@@ -174,5 +176,5 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
     localStorage.setItem("oldeck-theme", settings.theme); // main.tsx paints with it before the agent answers
   }, [settings?.theme]);
 
-  return { online, live, settings, asks, discord, send, voice, goto, done, stale, shutdownAt };
+  return { online, live, settings, asks, discord, sounds, send, voice, goto, done, stale, shutdownAt };
 }

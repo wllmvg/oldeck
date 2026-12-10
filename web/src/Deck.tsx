@@ -39,7 +39,7 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
   useEffect(() => {
     loadLayout();
   }, [loadLayout]);
-  const { online, live, settings, asks, discord, send, voice, goto, done, stale, shutdownAt } = useAgent(loadLayout, onUnpaired);
+  const { online, live, settings, asks, discord, sounds, send, voice, goto, done, stale, shutdownAt } = useAgent(loadLayout, onUnpaired);
 
   const say = (msg: string, ok = false) => {
     setToast({ msg, ok });
@@ -104,13 +104,13 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
   const request = async (msg: object, what: string): Promise<PressResult> => {
     const r = await send(msg);
     if (!r.ok) {
-      const known: Record<string, string> = { "no-action": t.noAction, timeout: t.timeout, offline: t.offline, "no-call": t.noCall, gone: t.answered };
+      const known: Record<string, string> = { "no-action": t.noAction, timeout: t.timeout, offline: t.offline, "no-call": t.noCall, gone: t.answered, "no-discord": t.dcClosed, "no-sound": t.sbGone };
       say(known[r.error ?? ""] ?? `${t.failed}: ${what}. ${r.error ?? ""}`);
     }
     return r;
   };
   const onPress = (item: Item) => request({ type: "press", itemId: item.id }, item.label);
-  const ctx: Ctx = { t, locale, live, asks, discord, send: (msg) => request(msg, t.control) };
+  const ctx: Ctx = { t, locale, live, asks, discord, sounds, send: (msg) => request(msg, t.control) };
 
   const down = (e: PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;

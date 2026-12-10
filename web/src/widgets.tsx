@@ -6,14 +6,14 @@ import { SpeedFull, SpeedGlance, StatusGlance, SystemFull, SystemGlance, Weather
 import { ClaudeFull, ClaudeGlance } from "./claude";
 import { BrowserGlance, SitesGlance } from "./browser";
 import { SpotifyFull, SpotifyGlance } from "./spotify";
-import { DiscordFull, DiscordGlance } from "./discord";
+import { DiscordFull, DiscordGlance, SoundsFull, SoundsGlance } from "./discord";
 import { SteamFull, SteamGlance } from "./steam";
 import { StorageFull, StorageGlance } from "./storage";
 import { NetworkFull, NetworkGlance } from "./network";
 import { LolFull, LolGlance } from "./lol";
 import { BranchesGlance, GitGlance, ServersGlance, TasksGlance } from "./dev";
 import { Mini } from "./mini";
-import type { Ask, DiscordState, Item, LiveState, MediaInfo } from "./types";
+import type { Ask, DiscordSound, DiscordState, Item, LiveState, MediaInfo } from "./types";
 
 /** What every widget gets: texts, the PC's live state and a way to ask the PC for something. */
 export interface Ctx {
@@ -24,6 +24,8 @@ export interface Ctx {
   asks: Ask[];
   /** the voice call on the PC's Discord; null when not set up */
   discord: DiscordState | null | undefined;
+  /** the soundboard sounds Discord lets you play */
+  sounds?: DiscordSound[];
   send: (msg: object) => Promise<PressResult>;
 }
 
@@ -63,6 +65,7 @@ export function Glance({ item, ctx }: { item: Item; ctx: Ctx }) {
   if (item.widget === "browser") return <BrowserGlance item={item} ctx={ctx} />;
   if (item.widget === "sites") return <SitesGlance item={item} ctx={ctx} />;
   if (item.widget === "discord") return <DiscordGlance item={item} ctx={ctx} />;
+  if (item.widget === "soundboard") return <SoundsGlance item={item} ctx={ctx} />;
   if (item.widget === "steam") return <SteamGlance item={item} ctx={ctx} />;
   if (item.widget === "storage") return <StorageGlance item={item} ctx={ctx} />;
   if (item.widget === "network") return <NetworkGlance item={item} ctx={ctx} />;
@@ -158,6 +161,7 @@ export function Full({ item, ctx }: { item: Item; ctx: Ctx }) {
   if (item.widget === "browser") return <BrowserGlance item={item} ctx={ctx} />;
   if (item.widget === "sites") return <SitesGlance item={item} ctx={ctx} />;
   if (item.widget === "discord") return <DiscordFull ctx={ctx} />;
+  if (item.widget === "soundboard") return <SoundsFull ctx={ctx} />;
   if (item.widget === "steam") return <SteamFull ctx={ctx} />;
   if (item.widget === "storage" || item.widget === "disk") return <StorageFull ctx={ctx} />;
   if (item.widget === "network") return <NetworkFull ctx={ctx} />;

@@ -251,6 +251,7 @@ Widgets (`"kind": "widget"`, con `w` y `h` para el tamaño), que se tocan para a
 | `claude` | Sesiones y tokens de Claude Code, y los subagentes que lanzan (corriendo o terminados en las últimas 24 h) en una columna aparte cuando la tarjeta es ancha. |
 | `spotify` | Spotify con letras y listas. |
 | `discord` | Tu llamada de voz de Discord. |
+| `soundboard` | Los sonidos de la barra de sonidos de tu Discord: un toque lo reproduce en la llamada en la que estás. La tarjeta muestra los del servidor de la llamada y los de Discord; al abrirla están todos, agrupados por servidor. |
 | `browser` | Todas las pestañas abiertas en tu navegador, con el icono de su sitio, cuál suena y en qué ventana está: toca una para verla en el PC o ciérrala desde el teléfono. Arriba, atrás, recargar y nueva pestaña, enviados solo a su ventana. |
 | `sites` | Los 8 sitios que más visitaste el último mes, con su icono, sacados del historial de Chrome, Edge, Brave o Vivaldi. El historial solo llega a tus teléfonos emparejados. |
 | `steam` | Amigos y descargas de Steam. |
