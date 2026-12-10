@@ -30,7 +30,7 @@ import { statsFrom, wifiFrom } from "../src/agent/net";
 import { adviceFrom, metaFrom, myChampionFrom, opggRegion, overallFrom, parseOpgg, rankPicks, rivalTagsFrom, rolesFrom, type MyChampion } from "../src/agent/opgg";
 import { alertsFrom } from "../web/src/lolAlerts";
 import { newerScript, scanHosts } from "../web/src/agent";
-import { gameFrom, loadingFrom, selectFrom } from "../src/agent/lol";
+import { gameFrom, loadingFrom, poolFrom, selectFrom } from "../src/agent/lol";
 import { cpuTempFrom } from "../src/agent/sensors";
 import { parseVolume, runCommand, startServer } from "../src/agent/server";
 import { hostsByTitle, rankSites, tabName, tabTitle, toTab } from "../src/agent/browser";
@@ -1072,4 +1072,28 @@ test("rankPicks weighs the matchup and your own record, without trusting a few g
 test("metaFrom maps OP.GG's lane list to champion keys", () => {
   const m = metaFrom({ data: { positions: { mid: [{ champion: "Twisted Fate", win_rate: 0.52, tier: 1 }, { champion: "Nadie", win_rate: 0.5, tier: 2 }] } } }, [{ id: 4, key: "TwistedFate", name: "Twisted Fate" }], "mid");
   expect([...m]).toEqual([["TwistedFate", { winRate: 0.52, tier: 1 }]]);
+});
+
+test("poolFrom counts your Rift games per champion and lane, skipping ARAM and remakes", () => {
+  const game = (queueId: number, championId: number, lane: string, role: string, win: boolean, gameDuration = 1800) => ({
+    queueId,
+    gameDuration,
+    participants: [{ championId, stats: { win }, timeline: { lane, role } }],
+  });
+  const pool = poolFrom([
+    game(400, 131, "MIDDLE", "SOLO", true),
+    game(420, 131, "MIDDLE", "SOLO", false),
+    game(440, 131, "JUNGLE", "NONE", true),
+    game(400, 89, "BOTTOM", "SUPPORT", true),
+    game(400, 89, "NONE", "SUPPORT", false),
+    game(400, 45, "BOTTOM", "CARRY", true),
+    game(450, 131, "MIDDLE", "SOLO", true), // ARAM
+    game(400, 131, "MIDDLE", "SOLO", true, 200), // remake
+    game(400, 131, "NONE", "DUO", true), // lane unknown
+  ]);
+  expect(pool).toEqual({
+    "131": { mid: { games: 2, wins: 1 }, jungle: { games: 1, wins: 1 } },
+    "89": { support: { games: 2, wins: 1 } },
+    "45": { adc: { games: 1, wins: 1 } },
+  });
 });

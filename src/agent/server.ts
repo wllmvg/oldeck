@@ -237,20 +237,30 @@ export async function runQuery(o: AgentOptions, path: string, q: URLSearchParams
     const enemy = q.get("enemy") || null;
     if (!isPosition(position) || (enemy !== null && !isChampionKey(enemy))) return json({ error: "bad-request" }, 400);
     try {
-      const me = await o.lol.account();
-      if (!me) return json({ error: "no-client" }, 409);
-      const region = opggRegion(me.platform);
-      if (!region) return json({ error: "no-region" }, 409);
-      const [mine, champions, roles, meta] = await Promise.all([o.opgg.profile(me.gameName, me.tagLine, region), o.opgg.champions(), o.opgg.roles(), o.opgg.meta(position)]);
+      const [history, champions, meta] = await Promise.all([o.lol.history(), o.opgg.champions(), o.opgg.meta(position)]);
       const keyOf = new Map(champions.map((c) => [c.id, c.key]));
-      // your most played champions that are played in this lane
-      const pool = [...mine]
-        .map(([id, stats]) => ({ key: keyOf.get(id) ?? "", mine: stats }))
-        .filter((c) => c.key && c.key !== enemy && c.mine.games >= POOL_MIN_GAMES && roles[position].includes(c.key))
-        .sort((a, b) => b.mine.games - a.mine.games)
-        .slice(0, POOL_SIZE);
+      // your champions in this lane from your last games (normals and ranked), as you played them
+      let source: "history" | "ranked" = "history";
+      let pool = Object.entries(history ?? {}).flatMap(([id, lanes]) => {
+        const rec = lanes[position];
+        return rec ? [{ key: keyOf.get(Number(id)) ?? "", mine: { games: rec.games, winRate: rec.wins / rec.games } }] : [];
+      });
+      pool = pool.filter((c) => c.key && c.key !== enemy && c.mine.games >= POOL_MIN_GAMES);
+      if (!pool.length) {
+        // no history from the client: your ranked season on OP.GG, champions usually played in this lane
+        source = "ranked";
+        const me = await o.lol.account();
+        if (!me) return json({ error: "no-client" }, 409);
+        const region = opggRegion(me.platform);
+        if (!region) return json({ error: "no-region" }, 409);
+        const [mine, roles] = await Promise.all([o.opgg.profile(me.gameName, me.tagLine, region), o.opgg.roles()]);
+        pool = [...mine]
+          .map(([id, stats]) => ({ key: keyOf.get(id) ?? "", mine: stats }))
+          .filter((c) => c.key && c.key !== enemy && c.mine.games >= POOL_MIN_GAMES && roles[position].includes(c.key));
+      }
+      pool = pool.sort((a, b) => b.mine.games - a.mine.games).slice(0, POOL_SIZE);
       const versus = new Map(enemy ? await Promise.all(pool.map(async (c) => [c.key, await o.opgg!.versus(c.key, position, enemy).catch(() => null)] as const)) : []);
-      return json({ riotId: `${me.gameName}#${me.tagLine}`, picks: rankPicks(pool, meta, versus) });
+      return json({ source, picks: rankPicks(pool, meta, versus) });
     } catch (e: any) {
       return json({ error: e.message }, 502);
     }

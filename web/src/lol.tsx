@@ -424,13 +424,13 @@ function PickView(props: { ctx: Ctx; v: string | undefined; position: LolPositio
   const { ctx, v, position, enemy, name } = props;
   const { t } = ctx;
   const want = `${position}|${enemy ?? ""}`;
-  const [d, setD] = useState<{ for: string; picks?: LolPickOption[]; error?: string } | null>(null);
+  const [d, setD] = useState<{ for: string; picks?: LolPickOption[]; source?: "history" | "ranked"; error?: string } | null>(null);
   useEffect(() => {
     let live = true;
     setD({ for: want });
     fetch(`/api/lol/pick?${new URLSearchParams({ position, ...(enemy ? { enemy } : {}) })}`)
       .then(async (res) => (res.ok ? res.json() : Promise.reject(new Error((await res.json().catch(() => ({})))?.error ?? String(res.status)))))
-      .then((r) => live && setD({ for: want, picks: r.picks }), (e) => live && setD({ for: want, error: e.message }));
+      .then((r) => live && setD({ for: want, picks: r.picks, source: r.source }), (e) => live && setD({ for: want, error: e.message }));
     return () => void (live = false);
   }, [want]);
   const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -468,7 +468,7 @@ function PickView(props: { ctx: Ctx; v: string | undefined; position: LolPositio
           ))}
         </ol>
       )}
-      <p className="w-sub lol-source">{t.lolPickSource}</p>
+      <p className="w-sub lol-source">{ready?.source === "ranked" ? t.lolPickSource : t.lolPickSourceHistory}</p>
     </div>
   );
 }

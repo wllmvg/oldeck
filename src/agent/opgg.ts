@@ -194,7 +194,7 @@ const MINE_PRIOR = 15;
  * are few games), plus how much better or worse than even you do with it (pulled towards zero when you have few games).
  */
 export function rankPicks(
-  pool: { key: string; mine: MyChampion }[],
+  pool: { key: string; mine: Pick<MyChampion, "games" | "winRate"> }[],
   meta: Map<string, { winRate: number; tier: number }>,
   versus: Map<string, { win: number; play: number } | null>,
 ): PickOption[] {

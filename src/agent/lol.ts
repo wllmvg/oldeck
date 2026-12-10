@@ -11,6 +11,14 @@ const BARON_RESPAWN = 360;
 const FIRST_DRAGON = 300;
 /** the last account seen in the client, so your stats work with it closed */
 const ACCOUNT = "lol-account.json";
+/** your record per champion and lane from the client's match history, kept for when the client is closed */
+const POOL = "lol-pool.json";
+const HISTORY = "/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=200";
+const HISTORY_MS = 30 * 60_000;
+/** Summoner's Rift: normal draft, ranked solo/duo, blind, flex, quickplay */
+const RIFT_QUEUES = [400, 420, 430, 440, 490];
+/** shorter games are remakes */
+const REMAKE_SECONDS = 300;
 
 /** the client's own names for roles → OP.GG's */
 const ROLE: Record<string, Position> = { top: "top", jungle: "jungle", middle: "mid", bottom: "adc", utility: "support" };
@@ -139,6 +147,27 @@ export function loadingFrom(g: any, myPuuid: string, keyOf: (id: number) => stri
   return { champion: me?.key ?? "", position: me?.position ?? null, timeLeft: 0, allies, enemies: (mineFirst ? two : one).map(pick) };
 }
 
+/** your wins and games with each champion (by id) in each lane */
+export type LolPool = Record<string, Partial<Record<Position, { games: number; wins: number }>>>;
+
+/** The client's match history (only your own player in each game) → your record per champion and lane on the Rift. */
+export function poolFrom(games: any[]): LolPool {
+  const out: LolPool = {};
+  for (const g of games) {
+    const p = g.participants?.[0];
+    if (!RIFT_QUEUES.includes(g.queueId) || !p || (Number(g.gameDuration) || 0) < REMAKE_SECONDS) continue;
+    const lane = String(p.timeline?.lane ?? "");
+    const role = String(p.timeline?.role ?? "");
+    const position: Position | null =
+      role === "SUPPORT" ? "support" : lane === "MIDDLE" ? "mid" : lane === "TOP" ? "top" : lane === "JUNGLE" ? "jungle" : lane === "BOTTOM" ? "adc" : null;
+    if (!position) continue;
+    const rec = ((out[String(p.championId)] ??= {})[position] ??= { games: 0, wins: 0 });
+    rec.games++;
+    if (p.stats?.win) rec.wins++;
+  }
+  return out;
+}
+
 export type Lol = ReturnType<typeof createLol>;
 
 /** League on this PC: champion select from the client's local API, the match from the game's Live Client Data API. */
@@ -191,12 +220,39 @@ export function createLol(keyOf: () => Promise<(id: number) => string>, goldOf: 
     return found;
   }
 
+  let pool: { at: number; value: Promise<LolPool | null> } | null = null;
+  function history(): Promise<LolPool | null> {
+    if (pool && Date.now() < pool.at) return pool.value;
+    const entry = { at: Date.now() + HISTORY_MS, value: Promise.resolve<LolPool | null>(null) };
+    entry.value = (async () => {
+      const c = await client();
+      const r = c
+        ? await fetch(`https://127.0.0.1:${c.port}${HISTORY}`, { headers: { authorization: c.auth }, tls, signal: AbortSignal.timeout(90_000) } as RequestInit).catch(() => null)
+        : null;
+      if (r?.ok) {
+        const found = poolFrom(((await r.json()) as any)?.games?.games ?? []);
+        await writeJson(POOL, found).catch(() => {});
+        return found;
+      }
+      entry.at = Date.now() + 60_000; // client closed: the saved one for now, and look again in a minute
+      return readJson<LolPool | null>(POOL, null).catch(() => null);
+    })();
+    pool = entry;
+    return entry.value;
+  }
+
   return {
     /** who is signed in to the client, and on which server; null while the client is closed */
     me,
     /** the signed-in account, or the last one seen while the client is closed */
     account: async (): Promise<Account | null> => (await me()) ?? (saved ??= await readJson<Account | null>(ACCOUNT, null).catch(() => null)),
+    /**
+     * Your record per champion and lane from your last 200 games. The client takes up to a minute to load them the first
+     * time, so this starts as soon as the client is seen; with the client closed, the last saved one.
+     */
+    history,
     async state(): Promise<LolState | null> {
+      void history(); // cached; starts the slow first download as soon as the client is open
       const g = await game();
       if (g) return { phase: "game", select: null, game: g };
       const s = await select();
