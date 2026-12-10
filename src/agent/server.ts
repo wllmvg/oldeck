@@ -342,6 +342,8 @@ export function startServer(o: AgentOptions) {
   return Bun.serve<{ deviceId: string; local: boolean }>({
     port: o.port,
     hostname: "0.0.0.0",
+    // the first LoL pick waits on the client's match history and several OP.GG answers; Bun's default cuts requests at 10 s
+    idleTimeout: 120,
     async fetch(req, server) {
       if (!hostAllowed(req.headers.get("host"))) return text("forbidden: unknown host", 403);
       const path = new URL(req.url).pathname;
