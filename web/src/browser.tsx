@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import type { BrowserAction, Site, Tab } from "../../src/agent/browser";
 import type { Item } from "./types";
 import type { Ctx } from "./widgets";
@@ -36,6 +36,7 @@ export function BrowserGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
   const { t } = ctx;
   const [tabs, reload] = useList<Tab>("/api/browser/tabs", TABS_MS);
   const [failed, setFailed] = useState<string | null>(null);
+  const [noIcon, setNoIcon] = useState<Set<string>>(() => new Set());
   const app = (tabs?.[0]?.app ?? ctx.live?.browser?.app ?? "").toLowerCase();
   const run = async (key: string, msg: object) => {
     navigator.vibrate?.(10);
@@ -72,16 +73,25 @@ export function BrowserGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
         <p className="w-sub br-empty">{t.browserNone}</p>
       ) : (
         <ul className="br-tabs">
-          {(tabs ?? []).map((tab) => (
-            <li key={tab.id} className={`br-row${tab.active ? " on" : ""}${failed === tab.id ? " err" : ""}`}>
-              <button className="ctl br-pick" onClick={() => run(tab.id, { type: "browser.tab", id: tab.id, op: "select" })}>
-                <i className={`ti ti-${BRAND[tab.app.toLowerCase()] ?? "world"}`} aria-hidden="true" />
-                <span>{tab.title || t.browserActs.newtab}</span>
-              </button>
-              <button className="ctl br-x" onClick={() => run(tab.id, { type: "browser.tab", id: tab.id, op: "close" })} aria-label={`${t.browserActs.close}: ${tab.title}`}>
-                <i className="ti ti-x" aria-hidden="true" />
-              </button>
-            </li>
+          {(tabs ?? []).map((tab, i, all) => (
+            <Fragment key={tab.id}>
+              {/* several windows: a label where each one starts */}
+              {all.at(-1)!.win > 1 && all[i - 1]?.win !== tab.win && <li className="br-win">{t.browserWindow(tab.win)}</li>}
+              <li className={`br-row${tab.active ? " on" : ""}${failed === tab.id ? " err" : ""}`}>
+                <button className="ctl br-pick" onClick={() => run(tab.id, { type: "browser.tab", id: tab.id, op: "select" })}>
+                  {tab.host && !noIcon.has(tab.host) ? (
+                    <img className="br-fav" src={`/api/icon?site=${encodeURIComponent(tab.host)}`} alt="" onError={() => setNoIcon((n) => new Set(n).add(tab.host!))} />
+                  ) : (
+                    <i className={`ti ti-${BRAND[tab.app.toLowerCase()] ?? "world"}`} aria-hidden="true" />
+                  )}
+                  <span>{tab.title || t.browserActs.newtab}</span>
+                  {tab.audio && <i className="ti ti-volume br-audio" role="img" aria-label={t.browserAudio} />}
+                </button>
+                <button className="ctl br-x" onClick={() => run(tab.id, { type: "browser.tab", id: tab.id, op: "close" })} aria-label={`${t.browserActs.close}: ${tab.title}`}>
+                  <i className="ti ti-x" aria-hidden="true" />
+                </button>
+              </li>
+            </Fragment>
           ))}
         </ul>
       )}

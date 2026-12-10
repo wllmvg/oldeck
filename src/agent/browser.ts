@@ -29,16 +29,37 @@ export function tabTitle(window: string): string {
 /** What Chrome adds to a tab's name for screen readers, taken off: "Uso de memoria de Wikipedia: 39,2 MB" → "Wikipedia". */
 // shortcut: only the Spanish wordings seen so far (memory, audio); add a language's when its tabs show them
 export function tabName(name: string): string {
-  return name.replace(/^Uso de memoria de (.+): [\d.,]+\s?[KMG]B$/u, "$1").replace(/: reproducción de audio$/u, "").trim();
+  return name.replace(/^Uso de memoria de (.+): [\d.,]+\s?[KMG]B$/u, "$1").replace(AUDIO, "").trim();
 }
+const AUDIO = /: reproducción de audio$/u;
 
-export interface Tab {
+/** A tab as the helper reads it from the browser's tab strip. */
+export interface RawTab {
   /** UI Automation's id for the tab; good while the tab is open */
   id: string;
-  title: string;
+  /** what the tab strip calls it, with what Chrome adds for screen readers */
+  name: string;
+  /** the window's title, for the tab shown in it; "" for the others */
+  window: string;
   /** the tab shown in its window */
   active: boolean;
   app: string;
+  /** which window, 1 for the one in front */
+  win: number;
+}
+export interface Tab extends Omit<RawTab, "name" | "window"> {
+  title: string;
+  /** making sound right now */
+  audio: boolean;
+  /** the site, when the history has a page with this title: for its icon */
+  host?: string;
+}
+
+/** The tab as the phone shows it: a clean title, whether it plays sound, and its site when the history knows it. */
+export function toTab(raw: RawTab, hosts: Map<string, string>): Tab {
+  const title = raw.active && raw.window ? tabTitle(raw.window) : tabName(raw.name);
+  const host = hosts.get(title);
+  return { id: raw.id, title, active: raw.active, app: raw.app, win: raw.win, audio: AUDIO.test(raw.name), ...(host ? { host } : {}) };
 }
 export const TAB_OPS = ["select", "close"] as const;
 export type TabOp = (typeof TAB_OPS)[number];
@@ -75,25 +96,49 @@ const PROFILES: Record<string, string> = {
   vivaldi: "Vivaldi/User Data",
 };
 
-/** The sites you visited most in the last month, from that browser's history (Chrome's when it isn't a Chromium one). */
-// shortcut: Firefox and Opera keep history elsewhere and get Chrome's list; add their paths if someone uses them
-export async function topSites(app: string, now = Date.now()): Promise<Site[]> {
+let copies = 0;
+/** One query on a copy of that browser's history (Chrome's when it isn't a Chromium one). */
+// shortcut: Firefox and Opera keep history elsewhere and get Chrome's; add their paths if someone uses them
+async function queryHistory<T>(app: string, sql: string, ...params: number[]): Promise<T[]> {
   const root = join(process.env.LOCALAPPDATA ?? "", PROFILES[app] ?? PROFILES.chrome!);
   const state = await readFile(join(root, "Local State"), "utf8").then(JSON.parse).catch(() => null);
   const last = state?.profile?.last_used;
   const profile = typeof last === "string" && /^[\w .-]+$/.test(last) && !last.includes("..") ? last : "Default";
   // the browser keeps its history locked while it runs; a copy reads fine
-  const copy = join(tmpdir(), `oldeck-history-${process.pid}.db`);
+  const copy = join(tmpdir(), `oldeck-history-${process.pid}-${++copies}.db`);
   await copyFile(join(root, profile, "History"), copy);
   try {
     const db = new Database(copy, { readonly: true });
     try {
-      const rows = db.query("SELECT u.url AS url, COUNT(*) AS n FROM visits v JOIN urls u ON u.id = v.url WHERE v.visit_time > ? GROUP BY u.id").all(toWebkit(now - SITE_DAYS * 86_400_000));
-      return rankSites(rows as { url: string; n: number }[]);
+      return db.query(sql).all(...params) as T[];
     } finally {
       db.close();
     }
   } finally {
     await rm(copy, { force: true });
   }
+}
+
+/** The sites you visited most in the last month. */
+export async function topSites(app: string, now = Date.now()): Promise<Site[]> {
+  const sql = "SELECT u.url AS url, COUNT(*) AS n FROM visits v JOIN urls u ON u.id = v.url WHERE v.visit_time > ? GROUP BY u.id";
+  return rankSites(await queryHistory<{ url: string; n: number }>(app, sql, toWebkit(now - SITE_DAYS * 86_400_000)));
+}
+
+/** Page title → its site, newest visit first: the tab strip gives titles, the icon needs the site. */
+export function hostsByTitle(rows: { title: string; url: string }[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const r of rows) {
+    const host = URL.parse(r.url)?.host;
+    if (r.title && !out.has(r.title) && isSiteHost(host)) out.set(r.title, host);
+  }
+  return out;
+}
+
+/** The sites of the pages you opened lately, by title. */
+export async function titleHosts(app: string, now = Date.now()): Promise<Map<string, string>> {
+  // only visits that end a redirect chain: a Google ad link (google.com/aclk) is saved with the title of the shop it leads to
+  const sql =
+    "SELECT u.title AS title, u.url AS url FROM visits v JOIN urls u ON u.id = v.url WHERE u.title != '' AND v.visit_time > ? AND (v.transition & 0x20000000) != 0 ORDER BY v.visit_time DESC LIMIT 5000";
+  return hostsByTitle(await queryHistory<{ title: string; url: string }>(app, sql, toWebkit(now - SITE_DAYS * 86_400_000)));
 }

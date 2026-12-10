@@ -582,25 +582,42 @@ function Get-State {
   }
 }
 
-# Browser tabs through UI Automation: the tab strip is the window's first Tab control, its tabs are TabItems
+# Browser tabs through UI Automation: the tab strip is a Tab control, its tabs are TabItems
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $script:UIA = [Windows.Automation.AutomationElement]
 $script:stripCond = New-Object Windows.Automation.PropertyCondition ($UIA::ControlTypeProperty), ([Windows.Automation.ControlType]::Tab)
 $script:tabCond = New-Object Windows.Automation.PropertyCondition ($UIA::ControlTypeProperty), ([Windows.Automation.ControlType]::TabItem)
 $script:buttonCond = New-Object Windows.Automation.PropertyCondition ($UIA::ControlTypeProperty), ([Windows.Automation.ControlType]::Button)
+$script:walker = [Windows.Automation.TreeWalker]::ControlViewWalker
+
+# the browser's own tab strip: a web page can have tab lists too (role="tablist"), and those sit inside its Document
+function Find-Strip($root) {
+  foreach ($t in $root.FindAll([Windows.Automation.TreeScope]::Descendants, $stripCond)) {
+    $inPage = $false
+    $e = $walker.GetParent($t)
+    while ($null -ne $e -and -not $inPage) {
+      $inPage = $e.Current.ControlType -eq [Windows.Automation.ControlType]::Document
+      $e = $walker.GetParent($e)
+    }
+    if (-not $inPage) { return $t }
+  }
+  $null
+}
 
 # each tab of every window of these browsers, front window first: @{ el; win; tab = @{ id; title; active; app } }
 function Find-Tabs([string[]]$procs) {
+  $n = 0
   foreach ($w in [Oldeck.Win]::All($procs)) {
     $root = $UIA::FromHandle([IntPtr][long]$w[0])
-    $strip = $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $stripCond)
+    $strip = Find-Strip $root
     if ($null -eq $strip) { continue }
+    $n++
     foreach ($t in $strip.FindAll([Windows.Automation.TreeScope]::Descendants, $tabCond)) {
       $sel = $null
       $active = $t.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$sel) -and $sel.Current.IsSelected
       # a tab's name can carry what Chrome says about it (memory, audio); the window title of the shown one is clean
-      $title = if ($active) { $root.Current.Name } else { $t.Current.Name }
-      @{ el = $t; win = [long]$w[0]; tab = @{ id = ($t.GetRuntimeId() -join '.'); title = $title; active = $active; app = $w[1] } }
+      $window = if ($active) { $root.Current.Name } else { '' }
+      @{ el = $t; win = [long]$w[0]; tab = @{ id = ($t.GetRuntimeId() -join '.'); name = $t.Current.Name; window = $window; active = $active; app = $w[1]; win = $n } }
     }
   }
 }

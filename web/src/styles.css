@@ -5582,3 +5582,27 @@ i.ti-brand-vscode.cl-app {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* the tab's own site icon, on a light plate like the most visited ones */
+.br-fav {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 2px;
+  border-radius: 5px;
+  background: #fff;
+  object-fit: contain;
+}
+.br-audio {
+  flex: none;
+  margin-left: auto;
+  color: var(--accent) !important;
+}
+.br-win {
+  flex: none;
+  padding: 6px 2px 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}

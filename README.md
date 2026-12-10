@@ -185,6 +185,8 @@ La skill también puede usar oldeck como un teléfono más. Antes de responder p
 | Funcionaba y dejó de funcionar tras cambiar la red a Privada | Cuando Windows preguntó la primera vez, `bun.exe` solo se permitió en redes **Públicas**. Crea la regla de abajo. |
 | El QR apunta a una IP `169.254.x.x` | Es un adaptador sin configurar. Conecta el PC al Wi‑Fi antes de arrancar oldeck. |
 | "Ese PIN no es correcto" | El PIN cambia después de cada emparejado y tras 10 intentos fallidos. Mira el actual en `http://localhost:7420/pair`, en el PC. |
+| El PC cambió de IP (el router le dio otra) | Si el panel estaba abierto, a los 15 s sin conexión busca el mismo PC en tu red, salta a la dirección nueva y entra solo, con una llave que guardó al conectarse (sirve una vez y se renueva). Si abres la dirección vieja desde cero, la página no carga: escanea el QR otra vez. Para que no vuelva a pasar, reserva una IP fija para el PC en tu router (suele llamarse *Reserva DHCP*). |
+| "Is port 7420 in use?" al arrancar | Otro programa usa el puerto 7420. Si es un oldeck anterior (por ejemplo el oculto que abre el inicio de Windows), el nuevo lo cierra solo y ocupa su lugar; cualquier otro programa no se toca. Ciérralo tú o cambia `port` en `settings.json`. |
 
 Regla de firewall (PowerShell **como administrador**; ajusta la ruta si `bun` está en otro sitio, la ves con `(Get-Command bun).Source`):
 
@@ -244,7 +246,7 @@ Widgets (`"kind": "widget"`, con `w` y `h` para el tamaño), que se tocan para a
 | `claude` | Sesiones y tokens de Claude Code. |
 | `spotify` | Spotify con letras y listas. |
 | `discord` | Tu llamada de voz de Discord. |
-| `browser` | Todas las pestañas abiertas en tu navegador: toca una para verla en el PC o ciérrala desde el teléfono. Arriba, atrás, recargar y nueva pestaña, enviados solo a su ventana. |
+| `browser` | Todas las pestañas abiertas en tu navegador, con el icono de su sitio, cuál suena y en qué ventana está: toca una para verla en el PC o ciérrala desde el teléfono. Arriba, atrás, recargar y nueva pestaña, enviados solo a su ventana. |
 | `sites` | Los 8 sitios que más visitaste el último mes, con su icono, sacados del historial de Chrome, Edge, Brave o Vivaldi. El historial solo llega a tus teléfonos emparejados. |
 | `steam` | Amigos y descargas de Steam. |
 | `onair` | Qué apps usan el micrófono. |

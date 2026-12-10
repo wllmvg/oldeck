@@ -24,6 +24,50 @@ async function rebuilt(): Promise<boolean> {
   return newerScript(html, mine, location.href);
 }
 
+const PC_KEY = "oldeck-pc";
+const MOVE_KEY = "oldeck-move";
+/** offline this long, the PC may have a new address: look for it */
+const FIND_AFTER_MS = 15_000;
+const FIND_EVERY_MS = 30_000;
+const PROBE_MS = 2500;
+/** The PC's own browser has nowhere to follow it to. */
+const onThePc = () => ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+
+/** Every address on the PC's networks (x.y.z.1 to 254) at the panel's port: where it may answer after DHCP moved it. */
+export function scanHosts(addresses: string[], port: string): string[] {
+  const out = new Set<string>();
+  for (const a of addresses) {
+    const net = /^(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}$/.exec(a)?.[1];
+    if (net) for (let i = 1; i < 255; i++) out.add(port ? `${net}.${i}:${port}` : `${net}.${i}`);
+  }
+  return [...out];
+}
+
+/** Keeps what finding the PC again needs: its name and addresses, and a fresh key to sign in at a new address. */
+async function remember() {
+  const hello = await fetch("/api/hello").then((r) => r.json()).catch(() => null);
+  if (hello?.oldeck) localStorage.setItem(PC_KEY, JSON.stringify({ pcName: hello.pcName, addresses: hello.addresses }));
+  // a new one on every connection: a key kept here earlier may be spent (used to move, or replaced by a new pairing)
+  const r = await fetch("/api/move-key", { method: "POST" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (r?.key) localStorage.setItem(MOVE_KEY, r.key);
+}
+
+/** The same PC answering at another address: go there, signed in with the kept key (main.tsx uses it). */
+async function findPc() {
+  const pc = JSON.parse(localStorage.getItem(PC_KEY) ?? "null") as { pcName: string; addresses: string[] } | null;
+  if (!pc) return;
+  const probe = (host: string) =>
+    fetch(`http://${host}/api/hello`, { signal: AbortSignal.timeout(PROBE_MS) })
+      .then((r) => r.json())
+      .then((h) => (h?.oldeck && h.pcName === pc.pcName ? host : Promise.reject(new Error("not it"))));
+  // still at its address, only restarting: stay
+  if (await probe(location.host).catch(() => null)) return;
+  const found = await Promise.any(scanHosts(pc.addresses, location.port).filter((h) => h !== location.host).map(probe)).catch(() => null);
+  if (!found) return;
+  const key = localStorage.getItem(MOVE_KEY);
+  location.href = `http://${found}/${key ? `#move=${key}` : ""}`;
+}
+
 /** One WebSocket to the agent, reconnecting with backoff. `onLayout` fires when layout.json changed on the PC. */
 export function useAgent(onLayout: () => void, onUnpaired: () => void) {
   const [online, setOnline] = useState(false);
@@ -50,12 +94,16 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
     let delay = 500;
     let retry: ReturnType<typeof setTimeout>;
     let reconnect = false;
+    let offlineSince: number | null = null;
+    let searched = 0;
     const open = () => {
       const s = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
       ws.current = s;
       s.onopen = () => {
         delay = 500;
         setOnline(true);
+        offlineSince = null;
+        if (!onThePc()) void remember();
         // back after a drop: the agent may have restarted with a new build
         if (reconnect) void rebuilt().then((n) => n && setStale(true));
         reconnect = true;
@@ -85,6 +133,11 @@ export function useAgent(onLayout: () => void, onUnpaired: () => void) {
         // a refused upgrade looks like any close; ask whether this phone is still paired
         const me = await fetch("/api/me").then((r) => r.json()).catch(() => null);
         if (me && !me.paired) return cb.current.onUnpaired();
+        offlineSince ??= Date.now();
+        if (!onThePc() && Date.now() - offlineSince > FIND_AFTER_MS && Date.now() - searched > FIND_EVERY_MS) {
+          searched = Date.now();
+          void findPc();
+        }
         retry = setTimeout(open, delay);
         delay = Math.min(delay * 2, 5000);
       };

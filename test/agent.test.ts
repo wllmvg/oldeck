@@ -1,3 +1,4 @@
+import { isOldeck } from "../src/agent/previous";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -28,11 +29,11 @@ import { storageFrom, systemFrom, type Live } from "../src/agent/live";
 import { statsFrom, wifiFrom } from "../src/agent/net";
 import { adviceFrom, myChampionFrom, opggRegion, overallFrom, parseOpgg, rivalTagsFrom, rolesFrom } from "../src/agent/opgg";
 import { alertsFrom } from "../web/src/lolAlerts";
-import { newerScript } from "../web/src/agent";
+import { newerScript, scanHosts } from "../web/src/agent";
 import { gameFrom, loadingFrom, selectFrom } from "../src/agent/lol";
 import { cpuTempFrom } from "../src/agent/sensors";
 import { parseVolume, runCommand, startServer } from "../src/agent/server";
-import { rankSites, tabName, tabTitle } from "../src/agent/browser";
+import { hostsByTitle, rankSites, tabName, tabTitle, toTab } from "../src/agent/browser";
 
 let dir: string;
 beforeAll(async () => {
@@ -187,6 +188,7 @@ describe("server", () => {
     tabs: async () => [],
     tab: async () => true,
     sites: async () => [],
+    knownSite: async () => false,
   } satisfies Live;
   let discordOpen = true;
   const asks = createAsks(() => {}, "no", 2000);
@@ -226,6 +228,29 @@ describe("server", () => {
   });
   test("a foreign Host is refused", async () => {
     expect((await fetch(`${base}/api/me`, { headers: { host: "evil.example" } })).status).toBe(403);
+  });
+  test("the PC got a new address: the phone finds it and signs in again with the key it kept, once", async () => {
+    // any page on this network may ask who answers here; a site on the internet may not read it
+    const lan = await fetch(`${base}/api/hello`, { headers: { origin: "http://192.168.20.55:7420" } });
+    expect(lan.headers.get("access-control-allow-origin")).toBe("http://192.168.20.55:7420");
+    expect(await lan.json()).toMatchObject({ oldeck: true, pcName: "test-pc" });
+    expect((await fetch(`${base}/api/hello`, { headers: { origin: "https://evil.example" } })).headers.get("access-control-allow-origin")).toBeNull();
+
+    const post = (path: string, cookie = "", body?: object) =>
+      fetch(`${base}${path}`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: body && JSON.stringify(body) });
+    const paired = await post("/api/pair", "", { pin: pairing.pin });
+    const old = paired.headers.get("set-cookie")!.split(";")[0]!;
+    expect((await post("/api/move-key")).status).toBe(401); // not paired: no key
+    const { key } = await (await post("/api/move-key", old)).json();
+    expect(key).toMatch(/^[0-9a-f]{64}$/);
+
+    expect((await post("/api/move", "", { key: "0".repeat(64) })).status).toBe(401);
+    const moved = await post("/api/move", "", { key });
+    expect(moved.status).toBe(200);
+    const fresh = moved.headers.get("set-cookie")!.split(";")[0]!;
+    expect(await (await fetch(`${base}/api/me`, { headers: { cookie: fresh, host: "127.0.0.1" } })).json()).toMatchObject({ paired: true });
+    expect((await fetch(`${base}/api/media/art`, { headers: { cookie: old } })).status).toBe(401); // the old address's cookie is done
+    expect((await post("/api/move", "", { key })).status).toBe(401); // a key works once
   });
   test("pair, read the layout and press a key over the socket", async () => {
     const bad = await fetch(`${base}/api/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: '{"pin":"nope"}' });
@@ -578,6 +603,17 @@ describe("discord", () => {
     expect(tabName("Uso de memoria de Wikipedia: 39,2 MB")).toBe("Wikipedia");
     expect(tabName("tira luz - Temu Colombia: reproducción de audio")).toBe("tira luz - Temu Colombia");
     expect(tabName("Vídeo: cómo hacer pan")).toBe("Vídeo: cómo hacer pan");
+    // each tab with its site (from the history, by title) and whether it plays sound
+    const hosts = hostsByTitle([
+      { title: "Wikipedia", url: "https://es.wikipedia.org/" },
+      { title: "Wikipedia", url: "https://old.example/" }, // older visit: the newest wins
+      { title: "oldeck", url: "http://192.168.20.25:7420/" }, // the panel itself is no site
+      { title: "", url: "https://x.com/" },
+    ]);
+    expect([...hosts]).toEqual([["Wikipedia", "es.wikipedia.org"]]);
+    const raw = { id: "42.1", app: "chrome", win: 1 };
+    expect(toTab({ ...raw, name: "Uso de memoria de Wikipedia: 39,2 MB", window: "", active: false }, hosts)).toEqual({ ...raw, title: "Wikipedia", active: false, audio: false, host: "es.wikipedia.org" });
+    expect(toTab({ ...raw, name: "Lofi: reproducción de audio", window: "Lofi - YouTube - Google Chrome", active: true }, hosts)).toEqual({ ...raw, title: "Lofi - YouTube", active: true, audio: true });
     const did: string[] = [];
     const live = { browser: async (a: string) => void did.push(a), refresh: async () => {} };
     expect(await runCommand({ live } as any, { type: "browser", action: "close" })).toEqual({ ok: true });
@@ -945,6 +981,12 @@ describe("Alexa as one more phone", () => {
     const base = "http://192.168.1.5:7420/";
     expect(newerScript(html("NEW"), "http://192.168.1.5:7420/assets/index-OLD.js", base)).toBe(true);
     expect(newerScript(html("OLD"), "http://192.168.1.5:7420/assets/index-OLD.js", base)).toBe(false);
+    // where a phone looks for the PC after its address changed: every host of its networks, at the panel's port
+    const hosts = scanHosts(["192.168.20.55", "192.168.20.80", "fe80::1", "10.0.0.7"], "7420");
+    expect(hosts).toHaveLength(508);
+    expect(hosts).toContain("192.168.20.25:7420");
+    expect(hosts).toContain("10.0.0.254:7420");
+    expect(hosts).not.toContain("192.168.20.0:7420");
     expect(newerScript("", "http://192.168.1.5:7420/assets/index-OLD.js", base)).toBe(false); // the PC didn't answer
   });
 
@@ -996,4 +1038,16 @@ describe("Alexa as one more phone", () => {
     expect(Buffer.byteLength(sealed)).toBeLessThanOrEqual(4096); // ntfy turns anything bigger into an attachment
     expect(JSON.parse(inflateRawSync(Buffer.from(parts.join(""), "base64")).toString())).toEqual(big);
   });
+});
+
+test("isOldeck only matches an oldeck process", () => {
+  const bun = String.raw`C:\Users\a\AppData\Roaming\npm\node_modules\bun\bin\bun.exe`;
+  expect(isOldeck(bun, String.raw`"${bun}" "C:\x\oldeck\src\agent\index.ts"`, bun)).toBe(true);
+  expect(isOldeck(bun, `${bun} src/agent/index.ts`, bun)).toBe(true);
+  expect(isOldeck(bun, `${bun} other/server.ts`, bun)).toBe(false);
+  expect(isOldeck(bun, `${bun} src/agent/index.ts.bak --x`, bun)).toBe(false);
+  expect(isOldeck(String.raw`C:\Program Files\x\node.exe`, "node server.js", bun)).toBe(false);
+  const exe = String.raw`C:\Apps\oldeck.exe`;
+  expect(isOldeck(String.raw`c:\apps\OLDECK.exe`, exe, exe)).toBe(true);
+  expect(isOldeck(bun, `${bun} x.ts`, exe)).toBe(false);
 });

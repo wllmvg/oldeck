@@ -294,6 +294,11 @@ export async function runQuery(o: AgentOptions, path: string, q: URLSearchParams
   return null;
 }
 
+const sessionCookie = (token: string) => `${COOKIE}=${token}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict`;
+/** A page served from this network (a private IPv4 or a .local name), which may be the panel at the PC's old address. */
+export const isLanOrigin = (origin: string) =>
+  /^http:\/\/((10|127)\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[a-z0-9-]+\.local)(:\d{1,5})?$/i.test(origin);
+
 export const phoneUrl = (port: number) => `http://${lanAddresses()[0] ?? "localhost"}:${port}`;
 
 export function startServer(o: AgentOptions) {
@@ -318,7 +323,21 @@ export function startServer(o: AgentOptions) {
         const body = (await req.json().catch(() => null)) as { pin?: unknown; name?: unknown } | null;
         const token = await o.pairing.pair(body?.pin, body?.name);
         if (!token) return json({ error: "bad-pin" }, 401);
-        return json({ ok: true }, 200, { "set-cookie": `${COOKIE}=${token}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict` });
+        return json({ ok: true }, 200, { "set-cookie": sessionCookie(token) });
+      }
+      if (path === "/api/hello") {
+        // a phone left on the PC's old address looks for it across the network; only pages on this network may read the answer
+        const origin = req.headers.get("origin");
+        const cors: Record<string, string> = origin && isLanOrigin(origin) ? { "access-control-allow-origin": origin, vary: "origin" } : {};
+        return json({ oldeck: true, pcName: o.pcName, addresses: lanAddresses() }, 200, cors);
+      }
+      if (path === "/api/move") {
+        // the same phone at the PC's new address, with the key it kept: signed in again without a PIN
+        if (req.method !== "POST") return json({ error: "method" }, 405);
+        if (!/^application\/json\b/i.test(req.headers.get("content-type") ?? "")) return json({ error: "json only" }, 415);
+        const body = (await req.json().catch(() => null)) as { key?: unknown } | null;
+        const token = await o.pairing.move(body?.key);
+        return token ? json({ ok: true }, 200, { "set-cookie": sessionCookie(token) }) : json({ error: "bad-key" }, 401);
       }
       if (path.startsWith("/steam/") || path === "/steam") {
         if (!local || !o.steam) return text("forbidden: open this page on the computer", 403);
@@ -350,6 +369,12 @@ export function startServer(o: AgentOptions) {
         return json({ decision: await o.claude.asks.wait(body, req.signal) });
       }
       if (path === "/api/me") return json({ paired: !!device, local, pcName: o.pcName, lang: o.lang });
+      if (path === "/api/move-key" && device) {
+        if (req.method !== "POST") return json({ error: "method" }, 405);
+        const origin = req.headers.get("origin");
+        if (origin && !hostAllowed(URL.parse(origin)?.host ?? null)) return json({ error: "bad-origin" }, 403);
+        return json({ key: await o.pairing.moveKey(device.id) });
+      }
       // the editor runs on the PC itself, which can read the PIN anyway, so loopback needs no pairing there
       if (path === "/edit" && !local) return text("forbidden: open the editor on the computer", 403);
       if (path === "/api/layout" && (device || local)) {
@@ -378,9 +403,9 @@ export function startServer(o: AgentOptions) {
           // a key that opens an app or a site wears that app's or site's own icon
           const q = new URL(req.url).searchParams;
           const item = findItem(o.getLayout(), q.get("item") ?? "");
-          // or a site from your most visited, and only those
+          // or a site from your most visited or your open tabs, and only those
           const site = q.get("site");
-          const target = item?.action?.type === "open" ? item.action.target : isSiteHost(site) && (await o.live?.sites())?.some((x) => x.host === site) ? `https://${site}/` : null;
+          const target = item?.action?.type === "open" ? item.action.target : isSiteHost(site) && (await o.live?.knownSite(site)) ? `https://${site}/` : null;
           const icon = target ? await o.icon?.(target) : null;
           return icon ? new Response(icon.bytes, { headers: { "content-type": icon.type, "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff" } }) : json({ error: "no-icon" }, 404);
         }

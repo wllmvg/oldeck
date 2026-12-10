@@ -1,6 +1,6 @@
 import type { Input } from "./actions";
 import { callArgs, consentApp, type CallApp, type CallKey } from "./calls";
-import { BROWSER_APPS, browserArgs, tabName, tabTitle, topSites, type BrowserAction, type Site, type Tab, type TabOp } from "./browser";
+import { BROWSER_APPS, browserArgs, tabTitle, titleHosts, toTab, topSites, type BrowserAction, type RawTab, type Site, type Tab, type TabOp } from "./browser";
 import { createClaude, type ClaudeSummary } from "./claude";
 import type { Place } from "./config";
 import { mediaKey, type MediaCommand } from "./keys";
@@ -122,6 +122,8 @@ export interface Live extends Input {
   tab(id: string, op: TabOp): Promise<boolean>;
   /** the sites you visit most, from the history of the browser you used last */
   sites(): Promise<Site[]>;
+  /** a site among your most visited or your open tabs: the only ones whose icon the phone may ask for */
+  knownSite(host: string): Promise<boolean>;
   lock(): Promise<void>;
   spotify(a: SpotifyAction): Promise<void>;
   emptyBin(): Promise<void>;
@@ -129,6 +131,7 @@ export interface Live extends Input {
 
 const POLL_MS = 1500;
 const SITES_MS = 10 * 60_000;
+const TITLES_MS = 60_000;
 /** polls (~6 s) that re-read the cover after a song change */
 const ART_CHECKS = 4;
 const round = (v: number, places = 2) => Math.round(v * 10 ** places) / 10 ** places;
@@ -168,6 +171,8 @@ const apps = (keys: unknown) => [...new Set((Array.isArray(keys) ? keys : []).ma
 export function createLive(helper: WinHelper, place: Place, spotify: Spotify, steam: Steam, lol: Lol) {
   let current: LiveState | null = null;
   let sites: { app: string; at: number; list: Promise<Site[]> } | null = null;
+  let titles: { app: string; at: number; map: Promise<Map<string, string>> } | null = null;
+  let tabHosts = new Set<string>();
   let art: { type: string; bytes: Uint8Array<ArrayBuffer> } | null = null;
   let artFor = "";
   let artData = "";
@@ -313,8 +318,17 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify, st
       await live.refresh(); // the new tab's title right away
     },
     async tabs() {
-      // the shown tab comes with its window title: "Inicio - YouTube - Google Chrome"
-      return (await helper.call<Tab[]>("tabs", { procs: BROWSER_APPS })).map((t) => ({ ...t, title: t.active ? tabTitle(t.title) : tabName(t.title) }));
+      const raw = await helper.call<RawTab[]>("tabs", { procs: BROWSER_APPS });
+      const app = raw[0]?.app.toLowerCase() ?? "chrome";
+      // a tab opened a minute ago may not be in the copy yet; it gets its icon on the next read
+      if (!titles || titles.app !== app || Date.now() - titles.at > TITLES_MS) titles = { app, at: Date.now(), map: titleHosts(app).catch(() => new Map()) };
+      const hosts = await titles.map;
+      const tabs = raw.map((t) => toTab(t, hosts));
+      tabHosts = new Set(tabs.flatMap((t) => (t.host ? [t.host] : [])));
+      return tabs;
+    },
+    async knownSite(host) {
+      return tabHosts.has(host) || (await live.sites()).some((s) => s.host === host);
     },
     async tab(id, op) {
       // "id" is taken: the helper matches replies by it

@@ -29,6 +29,7 @@ import { createPower } from "./power";
 import { setBrightness } from "./brightness";
 import { createIcons } from "./icons";
 import { setDisplay } from "./display";
+import { closePrevious } from "./previous";
 
 const arg = process.argv[2];
 if (arg === "--autostart-on" || arg === "--autostart-off") {
@@ -139,8 +140,20 @@ const options: AgentOptions = {
   power,
   phones: createAwayLock(() => live.lock(), () => phoneSettings.lockAfter * 1000),
 };
-const server = startServer(options);
+const server = await listen();
 let front = "";
+
+/** Starts the server; if an older oldeck holds the port, closes it and waits for the port to be free. */
+async function listen() {
+  for (let tries = 0; ; tries++) {
+    try {
+      return startServer(options);
+    } catch (e) {
+      if ((e as { code?: string }).code !== "EADDRINUSE" || tries === 20 || (tries === 0 && !(await closePrevious(settings.port)))) throw e;
+      await Bun.sleep(250);
+    }
+  }
+}
 startLive(
   (state) => {
     // Rocket League brings Spotify along: opened minimized so the game keeps the focus

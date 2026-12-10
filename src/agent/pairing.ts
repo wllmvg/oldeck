@@ -7,6 +7,8 @@ export interface Device {
   /** sha256 of the token; the token itself only lives in the phone's cookie */
   tokenHash: string;
   createdAt: string;
+  /** sha256 of the key the phone keeps to sign in again when the PC's address changes */
+  moveHash?: string;
 }
 
 export const COOKIE = "oldeck_token";
@@ -68,6 +70,30 @@ export class Pairing {
       tokenHash: sha(token).toString("hex"),
       createdAt: new Date().toISOString(),
     });
+    await writeJson(FILE, this.devices);
+    return token;
+  }
+
+  /** A new key the phone keeps in its own storage, for signing in again at the PC's new address; replaces the last one. */
+  async moveKey(deviceId: string): Promise<string | null> {
+    const d = this.devices.find((x) => x.id === deviceId);
+    if (!d) return null;
+    const key = randomBytes(32).toString("hex");
+    d.moveHash = sha(key).toString("hex");
+    await writeJson(FILE, this.devices);
+    return key;
+  }
+
+  /** The phone found the PC at another address: a new token for the device that holds this key, or null. The key works once. */
+  async move(key: unknown): Promise<string | null> {
+    if (typeof key !== "string" || !/^[0-9a-f]{64}$/.test(key)) return null;
+    const h = sha(key);
+    const d = this.devices.find((x) => x.moveHash && same(Buffer.from(x.moveHash, "hex"), h));
+    if (!d) return null;
+    const token = randomBytes(32).toString("hex");
+    // the cookie of the old address is useless now: that address is gone
+    d.tokenHash = sha(token).toString("hex");
+    delete d.moveHash;
     await writeJson(FILE, this.devices);
     return token;
   }

@@ -13,11 +13,19 @@ import type { Me } from "./types";
 const savedTheme = localStorage.getItem("oldeck-theme");
 if (savedTheme) document.documentElement.dataset.theme = savedTheme;
 
+// the panel followed the PC to its new address (agent.ts): sign in with the key it kept, and take it out of the URL
+const moveKey = /^#move=([0-9a-f]{64})$/.exec(location.hash)?.[1];
+if (moveKey) history.replaceState(null, "", location.pathname + location.search);
+const moved = moveKey
+  ? fetch("/api/move", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: moveKey }) }).catch(() => null)
+  : Promise.resolve(null);
+
 function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [netError, setNetError] = useState(false);
   const load = () =>
-    fetch("/api/me")
+    moved
+      .then(() => fetch("/api/me"))
       .then((r) => r.json())
       .then((m: Me) => {
         setNetError(false);
