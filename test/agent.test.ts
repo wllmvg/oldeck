@@ -1078,7 +1078,7 @@ test("poolFrom counts your Rift games per champion and lane, skipping ARAM and r
   const game = (queueId: number, championId: number, lane: string, role: string, win: boolean, gameDuration = 1800) => ({
     queueId,
     gameDuration,
-    participants: [{ championId, stats: { win }, timeline: { lane, role } }],
+    participants: [{ championId, stats: { win, kills: 5, deaths: 2, assists: 4, totalMinionsKilled: 150, neutralMinionsKilled: 10, totalDamageDealtToChampions: 15000, visionWardsBoughtInGame: 2 }, timeline: { lane, role } }],
   });
   const pool = poolFrom([
     game(400, 131, "MIDDLE", "SOLO", true),
@@ -1091,9 +1091,11 @@ test("poolFrom counts your Rift games per champion and lane, skipping ARAM and r
     game(400, 131, "MIDDLE", "SOLO", true, 200), // remake
     game(400, 131, "NONE", "DUO", true), // lane unknown
   ]);
-  expect(pool).toEqual({
-    "131": { mid: { games: 2, wins: 1 }, jungle: { games: 1, wins: 1 } },
-    "89": { support: { games: 2, wins: 1 } },
-    "45": { adc: { games: 1, wins: 1 } },
-  });
+  expect(Object.keys(pool).sort()).toEqual(["131", "45", "89"]);
+  expect(Object.keys(pool["131"]!).sort()).toEqual(["jungle", "mid"]);
+  expect(pool["131"]!.mid).toMatchObject({ play: 2, win: 1, kill: 10, death: 4, game_length_second: 3600, minion_kill: 300 });
+  expect(pool["89"]!.support).toMatchObject({ play: 2, win: 1 });
+  expect(pool["45"]!.adc).toMatchObject({ play: 1, win: 1 });
+  // the same averages as OP.GG's season totals: 2 games of 30 min, 160 CS each
+  expect(myChampionFrom(pool["131"]!.mid)).toMatchObject({ games: 2, winRate: 0.5, kills: 5, deaths: 2, kda: 4.5, csPerMin: 5.3, damagePerMin: 500, controlWards: 2 });
 });

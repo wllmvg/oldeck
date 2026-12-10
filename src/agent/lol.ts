@@ -12,7 +12,7 @@ const FIRST_DRAGON = 300;
 /** the last account seen in the client, so your stats work with it closed */
 const ACCOUNT = "lol-account.json";
 /** your record per champion and lane from the client's match history, kept for when the client is closed */
-const POOL = "lol-pool.json";
+const POOL = "lol-history.json";
 const HISTORY = "/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=200";
 const HISTORY_MS = 30 * 60_000;
 /** Summoner's Rift: normal draft, ranked solo/duo, blind, flex, quickplay */
@@ -147,8 +147,21 @@ export function loadingFrom(g: any, myPuuid: string, keyOf: (id: number) => stri
   return { champion: me?.key ?? "", position: me?.position ?? null, timeLeft: 0, allies, enemies: (mineFirst ? two : one).map(pick) };
 }
 
-/** your wins and games with each champion (by id) in each lane */
-export type LolPool = Record<string, Partial<Record<Position, { games: number; wins: number }>>>;
+/** your totals with a champion in a lane, named like OP.GG's season totals so `myChampionFrom` reads both */
+export interface LaneTotals {
+  play: number;
+  win: number;
+  kill: number;
+  death: number;
+  assist: number;
+  game_length_second: number;
+  minion_kill: number;
+  neutral_minion_kill: number;
+  damage_dealt_to_champions: number;
+  vision_wards_bought_in_game: number;
+}
+/** your totals with each champion (by id) in each lane */
+export type LolPool = Record<string, Partial<Record<Position, LaneTotals>>>;
 
 /** The client's match history (only your own player in each game) → your record per champion and lane on the Rift. */
 export function poolFrom(games: any[]): LolPool {
@@ -161,9 +174,21 @@ export function poolFrom(games: any[]): LolPool {
     const position: Position | null =
       role === "SUPPORT" ? "support" : lane === "MIDDLE" ? "mid" : lane === "TOP" ? "top" : lane === "JUNGLE" ? "jungle" : lane === "BOTTOM" ? "adc" : null;
     if (!position) continue;
-    const rec = ((out[String(p.championId)] ??= {})[position] ??= { games: 0, wins: 0 });
-    rec.games++;
-    if (p.stats?.win) rec.wins++;
+    const t = ((out[String(p.championId)] ??= {})[position] ??= {
+      play: 0, win: 0, kill: 0, death: 0, assist: 0, game_length_second: 0, minion_kill: 0, neutral_minion_kill: 0, damage_dealt_to_champions: 0, vision_wards_bought_in_game: 0,
+    });
+    const s = p.stats ?? {};
+    const n = (v: unknown) => Number(v) || 0;
+    t.play++;
+    if (s.win) t.win++;
+    t.kill += n(s.kills);
+    t.death += n(s.deaths);
+    t.assist += n(s.assists);
+    t.game_length_second += n(g.gameDuration);
+    t.minion_kill += n(s.totalMinionsKilled);
+    t.neutral_minion_kill += n(s.neutralMinionsKilled);
+    t.damage_dealt_to_champions += n(s.totalDamageDealtToChampions);
+    t.vision_wards_bought_in_game += n(s.visionWardsBoughtInGame);
   }
   return out;
 }

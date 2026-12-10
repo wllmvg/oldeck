@@ -20,7 +20,7 @@ import { isDiscordId, isDiscordSecret, type Discord } from "./discord";
 import { discordPage } from "./discord-page";
 import { isSteamKey, type Steam } from "./steam";
 import { steamPage } from "./steam-page";
-import { adviceFrom, isChampionKey, isPosition, opggRegion, overallFrom, rankPicks, rivalTagsFrom, type Opgg } from "./opgg";
+import { adviceFrom, isChampionKey, isPosition, myChampionFrom, opggRegion, overallFrom, rankPicks, rivalTagsFrom, type Opgg } from "./opgg";
 /** the counter-pick tool looks at this many of your champions in the lane, each with at least this many games */
 const POOL_SIZE = 6;
 const POOL_MIN_GAMES = 2;
@@ -219,14 +219,21 @@ export async function runQuery(o: AgentOptions, path: string, q: URLSearchParams
     const position = q.get("position");
     if (!isChampionKey(champion) || !isPosition(position)) return json({ error: "bad-request" }, 400);
     try {
-      const me = await o.lol.account();
+      const [me, history, champions, build] = await Promise.all([o.lol.account(), o.lol.history(), o.opgg.champions(), o.opgg.build(champion, position, null).catch(() => null)]);
+      const id = champions.find((c) => c.key === champion)?.id;
+      const average = build?.winRate ?? null;
+      // your last games in this lane (normals and ranked) when the client has them; else your ranked season on OP.GG
+      const lane = id !== undefined ? history?.[String(id)]?.[position] : undefined;
+      if (lane) {
+        const stats = myChampionFrom(lane);
+        return json({ source: "history", riotId: me ? `${me.gameName}#${me.tagLine}` : "", stats, average, advice: adviceFrom(stats, position, average) });
+      }
       if (!me) return json({ error: "no-client" }, 409);
       const region = opggRegion(me.platform);
       if (!region) return json({ error: "no-region" }, 409);
-      const id = (await o.opgg.champions()).find((c) => c.key === champion)?.id;
-      const [mine, build] = await Promise.all([o.opgg.profile(me.gameName, me.tagLine, region), o.opgg.build(champion, position, null).catch(() => null)]);
+      const mine = await o.opgg.profile(me.gameName, me.tagLine, region);
       const stats = (id !== undefined && mine.get(id)) || null;
-      return json({ riotId: `${me.gameName}#${me.tagLine}`, stats, average: build?.winRate ?? null, advice: adviceFrom(stats, position, build?.winRate ?? null) });
+      return json({ source: "ranked", riotId: `${me.gameName}#${me.tagLine}`, stats, average, advice: adviceFrom(stats, position, average) });
     } catch (e: any) {
       return json({ error: e.message }, 502);
     }
@@ -243,7 +250,7 @@ export async function runQuery(o: AgentOptions, path: string, q: URLSearchParams
       let source: "history" | "ranked" = "history";
       let pool = Object.entries(history ?? {}).flatMap(([id, lanes]) => {
         const rec = lanes[position];
-        return rec ? [{ key: keyOf.get(Number(id)) ?? "", mine: { games: rec.games, winRate: rec.wins / rec.games } }] : [];
+        return rec ? [{ key: keyOf.get(Number(id)) ?? "", mine: myChampionFrom(rec) }] : [];
       });
       pool = pool.filter((c) => c.key && c.key !== enemy && c.mine.games >= POOL_MIN_GAMES);
       if (!pool.length) {

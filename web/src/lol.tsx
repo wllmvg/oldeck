@@ -25,6 +25,8 @@ function RoleIcon({ role }: { role: LolPosition }) {
     </svg>
   );
 }
+/** OP.GG's tiers (0 is "OP") as the letters tier lists use */
+const TIERS = ["S+", "S", "A", "B", "C", "D"];
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 // the list and the icon version change once a patch: one fetch per page load
@@ -388,7 +390,7 @@ function TipsView({ ctx, b, v, name, keyOf }: { ctx: Ctx; b: LolBuild; v: string
   );
 }
 
-type Mine = { riotId: string; stats: LolMine | null; average: number | null; advice: LolAdvice[] };
+type Mine = { source: "history" | "ranked"; riotId: string; stats: LolMine | null; average: number | null; advice: LolAdvice[] };
 
 /** Your own season with this champion, and what to work on. */
 function MineView({ ctx, champion, position, name }: { ctx: Ctx; champion: string; position: LolPosition; name: string }) {
@@ -405,12 +407,12 @@ function MineView({ ctx, champion, position, name }: { ctx: Ctx; champion: strin
   }, [want]);
   if (m?.for !== want || (!m.d && !m.error)) return null; // the build below already says "loading"
   if (m.error) return <p className="w-sub lol-mine">{m.error === "no-client" ? t.lolMineNoClient : t.lolMineError}</p>;
-  const { stats: s, average, advice, riotId } = m.d!;
+  const { stats: s, average, advice, riotId, source } = m.d!;
   const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
   return (
     <section className="lol-mine">
       <h4>{t.lolMine(name)}</h4>
-      <p className="w-sub">{t.lolMineWho(riotId)}</p>
+      <p className="w-sub">{source === "history" ? t.lolMineHistory(t.lolPositions[position]) : t.lolMineWho(riotId)}</p>
       {s && s.games > 0 && (
         <dl className="lol-mine-stats">
           <dt>{t.lolGames}</dt>
@@ -470,13 +472,16 @@ function PickView(props: { ctx: Ctx; v: string | undefined; position: LolPositio
                 <Champ v={v} k={p.key} size={44} />
                 <span className="lol-option-text">
                   <b>
+                    {p.tier !== null && (
+                      <span className={`lol-tier t${p.tier}`} title={t.lolTierTitle(p.tier)}>
+                        {TIERS[p.tier] ?? p.tier}
+                      </span>
+                    )}
                     {name(p.key)}
                     {i === 0 && <small className="lol-best">{t.lolPickBest}</small>}
                   </b>
                   <small className="w-sub">
-                    {enemy && (p.vsWinRate !== null ? `${t.lolVsShort} ${name(enemy)} ${pct(p.vsWinRate)}` : t.lolPickNoVs)}
-                    {enemy && p.tier ? " · " : ""}
-                    {p.tier ? t.lolTier(p.tier) : ""}
+                    {enemy ? (p.vsWinRate !== null ? `${t.lolVsShort} ${name(enemy)} ${pct(p.vsWinRate)} · ${p.vsGames} ${t.lolGames}` : t.lolPickNoVs) : p.laneWinRate !== null ? t.lolPickPatch(pct(p.laneWinRate)) : ""}
                   </small>
                   <small className="w-sub">{t.lolPickYou(pct(p.myWinRate), p.games)}</small>
                 </span>
@@ -599,7 +604,7 @@ export function LolFull({ ctx }: { ctx: Ctx }) {
             </div>
           )
         }
-        onChoose={(k) => (setChampion(k), setTab("build"))}
+        onChoose={(k) => (setChampion(k), setTab("me"))}
       />
     ) : shown === "me" ? (
       <div className="lol-pane" key="me">

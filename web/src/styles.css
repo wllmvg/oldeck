@@ -5710,3 +5710,27 @@ i.ti-brand-vscode.cl-app {
   width: 22px;
   height: 22px;
 }
+/* tier letter: the stronger, the warmer */
+.lol-tier {
+  flex: none;
+  min-width: 26px;
+  padding: 1px 5px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  color: #0b0820;
+  background: var(--text-2);
+}
+.lol-tier.t0 {
+  background: #ff4d6d;
+}
+.lol-tier.t1 {
+  background: #f5a524;
+}
+.lol-tier.t2 {
+  background: var(--ok);
+}
+.lol-tier.t3 {
+  background: #60a5fa;
+}
