@@ -39,9 +39,23 @@ export interface Usage {
   block: { start: number; resetAt: number; tokens: number; messages: number } | null;
   week: { tokens: number; messages: number };
 }
+/** A subagent a session started (Explore, a fork, a web fetch…), from its .meta.json next to the session. */
+export interface AgentInfo {
+  id: string;
+  /** the session that started it */
+  session: string;
+  /** "Explore", "web-fetch", "general-purpose"… */
+  type: string;
+  description: string;
+  running: boolean;
+  /** ms since epoch of its last write */
+  updated: number;
+}
 export interface ClaudeSummary {
   sessions: SessionInfo[];
   usage: Usage;
+  /** the subagents of the sessions listed, running first, then the newest */
+  agents: AgentInfo[];
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -55,6 +69,21 @@ const WORKING_MS = 30 * 60_000; // written to, but no message in this long: a re
 const SESSIONS_SCANNED = 40;
 /** the most recent sessions the panel lists */
 const SESSIONS_SHOWN = 5;
+const AGENTS_SHOWN = 8;
+const AGENTS_MAX_AGE = 24 * HOUR;
+
+/** One subagent from its meta file. Running: not marked finished and still being written to. */
+export function agentFrom(id: string, session: string, meta: any, mtime: number, now: number): AgentInfo {
+  const fresh = now - mtime < (meta?.finished === undefined ? ACTIVE_MS : WORKING_MS);
+  return {
+    id,
+    session,
+    type: clip(String(meta?.agentType ?? "agent"), 40),
+    description: clip(String(meta?.description ?? "").replace(/\s+/g, " ").trim(), 120),
+    running: meta?.finished !== true && fresh,
+    updated: Math.round(mtime),
+  };
+}
 
 const parse = (line: string) => {
   try {
@@ -249,6 +278,30 @@ export function createClaude() {
     return usageFrom(all.filter((e) => Number.isFinite(e.t)), now);
   }
 
+  const metas = new Map<string, { mtime: number; meta: any }>();
+  /** The subagents in a session's own folder ("<id>/subagents/agent-*.meta.json"); a meta file is read again only when it changes. */
+  async function agentsOf(session: string, transcript: string, now: number): Promise<AgentInfo[]> {
+    const dir = join(transcript.slice(0, -".jsonl".length), "subagents");
+    const names = await readdir(dir).catch(() => [] as string[]);
+    const out = await Promise.all(
+      names
+        .filter((n) => n.startsWith("agent-") && n.endsWith(".meta.json"))
+        .map(async (n) => {
+          const id = n.slice("agent-".length, -".meta.json".length);
+          const metaPath = join(dir, n);
+          const [m, log] = await Promise.all([stat(metaPath).catch(() => null), stat(join(dir, `agent-${id}.jsonl`)).catch(() => null)]);
+          if (!m) return null;
+          let cached = metas.get(metaPath);
+          if (!cached || cached.mtime !== m.mtimeMs) {
+            const meta = await Bun.file(metaPath).json().catch(() => null);
+            metas.set(metaPath, (cached = { mtime: m.mtimeMs, meta }));
+          }
+          return agentFrom(id, session, cached.meta, Math.max(m.mtimeMs, log?.mtimeMs ?? 0), now);
+        }),
+    );
+    return out.filter((a) => a !== null);
+  }
+
   return {
     /** Recent sessions and the usage estimate. */
     async summary(now = Date.now()): Promise<ClaudeSummary> {
@@ -266,7 +319,14 @@ export function createClaude() {
         sessions.push({ id: f.id, project: d.project, title: d.title, app: d.app, decision: d.decision, updated, active: now - f.mtime < ACTIVE_MS && now - updated < WORKING_MS });
       }
       sessions.sort((a, b) => b.updated - a.updated).splice(SESSIONS_SHOWN);
-      return { sessions, usage: await usage(list, now) };
+      const paths = new Map(list.map((f) => [f.id, f.path]));
+      const found = await Promise.all(sessions.map((s) => agentsOf(s.id, paths.get(s.id)!, now)));
+      const agents = found
+        .flat()
+        .filter((a) => a.running || now - a.updated < AGENTS_MAX_AGE)
+        .sort((a, b) => Number(b.running) - Number(a.running) || b.updated - a.updated)
+        .slice(0, AGENTS_SHOWN);
+      return { sessions, usage: await usage(list, now), agents };
     },
     /** The last part of one session's conversation, or null for an unknown id. */
     async chat(id: string): Promise<ChatLine[] | null> {

@@ -578,6 +578,7 @@ function Get-State {
     sys      = [Oldeck.Sys]::Read()
     fg       = [Oldeck.Win]::Foreground()
     browser  = [Oldeck.Win]::Top([string[]]$req.browsers)
+    code     = [Oldeck.Win]::Top([string[]]@('Code'))
     mic      = @([Oldeck.Privacy]::InUse('microphone'))
   }
 }

@@ -240,11 +240,15 @@ Widgets (`"kind": "widget"`, con `w` y `h` para el tamaño), que se tocan para a
 | `system` | CPU, RAM, GPU, red en vivo, tiempo encendido y temperaturas. |
 | `cpu`, `ram`, `gpu`, `disk` | Un anillo con el porcentaje, pensado para 1×1. |
 | `status` | Barra de estado a lo ancho de la página (8×1): hora, CPU, GPU con su temperatura, memoria de la GPU (VRAM), RAM y tus dos discos más llenos (y cuántos más hay). |
+| `servers` | Servidores de desarrollo corriendo en el PC (Node, Bun, Python, Deno…): puerto, qué son (Vite, Next.js…) y de qué proyecto; abrirlos en el navegador, detenerlos (pide confirmar; solo los de la lista) o iniciar un script `dev`/`start` del proyecto abierto en VS Code en su propia ventana. |
+| `tasks` | Typecheck, test y build del proyecto abierto en VS Code: un toque corre el script y el resultado queda en verde o rojo (tests pasados y fallidos, errores de TypeScript). |
+| `git` | Rama, archivos sin commit, commits sin subir y cuándo fue el último commit del proyecto abierto en VS Code. Solo lee: no hace commits. |
+| `branches` | Las ramas del proyecto dibujadas: de dónde salió cada una, cuál ya se unió y en cuál estás. |
 | `storage` | Espacio libre en cada disco. |
 | `network` | Latencia de internet y de tu router. |
 | `weather` | Clima actual de tu ciudad y comparación con la temperatura del PC. |
 | `speedtest` | Test de velocidad bajo demanda (unos 25 MB de bajada y 10 MB de subida contra Cloudflare). |
-| `claude` | Sesiones y tokens de Claude Code. |
+| `claude` | Sesiones y tokens de Claude Code, y los subagentes que lanzan (corriendo o terminados en las últimas 24 h) en una columna aparte cuando la tarjeta es ancha. |
 | `spotify` | Spotify con letras y listas. |
 | `discord` | Tu llamada de voz de Discord. |
 | `browser` | Todas las pestañas abiertas en tu navegador, con el icono de su sitio, cuál suena y en qué ventana está: toca una para verla en el PC o ciérrala desde el teléfono. Arriba, atrás, recargar y nueva pestaña, enviados solo a su ventana. |

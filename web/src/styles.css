@@ -6182,3 +6182,560 @@ i.ti-brand-vscode.cl-app {
 .status-bar .st-h {
   margin: 0;
 }
+
+/* ---------- VS Code page: servers, scripts, git and branches ---------- */
+.widget:has(.dev-rows, .dev-scripts, .git-strip, .branches, .dev-empty) {
+  justify-content: flex-start;
+  gap: 6px;
+}
+.dev-empty {
+  margin: auto 0;
+}
+/* the card's own buttons sit above the one that opens it */
+.dev-btn {
+  position: relative;
+  z-index: 1;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  transition: transform 120ms var(--ease), background 150ms;
+}
+.dev-btn:active {
+  transform: scale(0.95);
+  background: var(--key-press);
+}
+.dev-btn.danger {
+  color: var(--err);
+  background: color-mix(in srgb, var(--err) 14%, transparent);
+}
+.dev-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 99px;
+  color: var(--ic-system);
+  background: color-mix(in srgb, var(--ic-system) 14%, transparent);
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 11px;
+}
+.dev-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  display: grid;
+  align-content: start;
+  gap: clamp(4px, 1.4cqh, 7px);
+  min-height: 0;
+  overflow: hidden;
+}
+.dev-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fbbf24;
+}
+.dev-dot.up {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent);
+}
+.srv-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: clamp(3px, 1.2cqh, 6px) 6px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  min-width: 0;
+}
+.srv-port {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--ic-system);
+}
+.srv-name {
+  display: grid;
+  min-width: 0;
+}
+.srv-name b,
+.srv-name small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.srv-name b {
+  font-size: 12px;
+}
+.srv-name small {
+  font-size: 10.5px;
+  color: var(--text-2);
+}
+.dev-btn.icon {
+  width: clamp(26px, 8cqh, 32px);
+  aspect-ratio: 1;
+  display: grid;
+  place-content: center;
+  font-size: 15px;
+  color: var(--text-2);
+}
+.dev-btn.icon.danger {
+  color: var(--err);
+}
+.srv-row.ask {
+  grid-template-columns: auto auto minmax(0, 1fr);
+  background: color-mix(in srgb, var(--err) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--err) 45%, transparent);
+}
+.srv-row.ask .srv-name b {
+  color: var(--err);
+}
+.srv-confirm {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 6px;
+}
+.srv-confirm .dev-btn {
+  padding: 5px 8px;
+}
+.srv-confirm .danger {
+  background: var(--err);
+  color: #2a0707;
+}
+.dev-scripts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-content: flex-start;
+  overflow: hidden;
+}
+.dev-script {
+  padding: 6px 10px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11.5px;
+}
+/* short screens: name and project share one line so three servers and a confirmation still fit */
+@container (max-height: 150px) {
+  .srv-name {
+    display: flex;
+    gap: 5px;
+    align-items: baseline;
+  }
+  .srv-name small {
+    flex: 1;
+    min-width: 0;
+  }
+  .srv-row {
+    padding-block: 2px;
+  }
+}
+
+.task-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: clamp(4px, 1.6cqh, 8px) 8px;
+  text-align: left;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.task-row > i {
+  font-size: 16px;
+  color: var(--text-2);
+}
+.task-row b {
+  min-width: 0;
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.task-row small {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.task-row.ok > i,
+.task-row.ok small i {
+  color: var(--ok);
+}
+.task-row.fail {
+  background: color-mix(in srgb, var(--err) 10%, transparent);
+}
+.task-row.fail > i,
+.task-row.fail small {
+  color: var(--err);
+}
+.task-row.run > i,
+.task-row.run small {
+  color: var(--accent);
+}
+.task-row.run > i {
+  animation: dev-spin 1s linear infinite;
+}
+@keyframes dev-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.git-strip {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr 1fr auto;
+  align-items: center;
+  gap: clamp(6px, 1.4cqw, 12px);
+}
+.git-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 14ch;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  color: var(--ok);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.git-num {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+}
+.git-num b {
+  font-size: clamp(18px, 30cqh, 26px);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+.git-num.warn b {
+  color: #fbbf24;
+}
+.git-num.up b {
+  color: var(--ic-system);
+}
+.git-num small {
+  font-size: 10.5px;
+  line-height: 1.2;
+  color: var(--text-2);
+}
+.git-last {
+  display: grid;
+  justify-items: end;
+  text-align: right;
+}
+.git-last small {
+  font-size: 10px;
+  color: var(--text-2);
+}
+.git-last b {
+  font-size: 12px;
+  white-space: nowrap;
+}
+@container (max-width: 260px) {
+  .git-strip {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto 1fr;
+    gap: 2px 8px;
+  }
+  .git-last {
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    gap: 4px;
+    justify-content: end;
+    align-items: baseline;
+  }
+  .git-last small {
+    display: none;
+  }
+}
+
+/* the lines stretch with the card; the dots and names keep their size */
+.branches {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.br-graph {
+  position: relative;
+  min-width: 0;
+}
+.br-graph svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.br-graph path {
+  fill: none;
+  stroke-width: 2.5;
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
+}
+.br-graph path.base {
+  stroke: var(--ok);
+}
+.br-graph path.mine {
+  stroke: var(--accent);
+}
+.br-graph path.other {
+  stroke: var(--ic-game);
+}
+.br-graph path.merged {
+  opacity: 0.6;
+}
+.br-dot {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  border-radius: 50%;
+  background: var(--key);
+  border: 2px solid var(--ok);
+}
+.br-dot.join {
+  background: var(--ok);
+}
+.br-dot.mine {
+  border-color: var(--accent);
+}
+.br-dot.other {
+  border-color: var(--ic-game);
+}
+.br-dot.merged {
+  opacity: 0.6;
+}
+.br-dot.head {
+  width: 13px;
+  height: 13px;
+  margin: -6.5px 0 0 -6.5px;
+  background: currentColor;
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.br-dot.base.head {
+  color: var(--ok);
+  border-color: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 30%, transparent);
+}
+.br-names {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  align-items: center;
+  max-width: 12ch;
+  font-size: 11px;
+}
+.br-names li {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ic-game);
+}
+.br-names .base {
+  color: var(--ok);
+}
+.br-names .mine {
+  color: var(--accent);
+  font-weight: 700;
+}
+.br-names small {
+  font-size: 9.5px;
+  color: var(--text-2);
+  font-weight: 400;
+}
+@container (max-width: 200px) {
+  .br-names {
+    max-width: 11ch;
+    font-size: 10px;
+  }
+  .br-names small {
+    display: none;
+  }
+}
+
+/* tapped open: the same views with room */
+.dev-full {
+  display: grid;
+  gap: 14px;
+  padding: 4px;
+  min-height: 0;
+}
+.dev-full .branches {
+  height: 160px;
+}
+
+/* Claude in a narrow card (the VS Code page): the limits in one line on top, the sessions get the full width */
+@container (max-width: 420px) {
+  .cl-glance {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .cl-limits {
+    flex-direction: row;
+    gap: 16px;
+  }
+  .cl-limit {
+    flex: 1;
+  }
+  .cl-limit b {
+    font-size: 20px;
+  }
+  .cl-read {
+    display: none;
+  }
+  /* the list runs past the card: let it fade out instead of cutting a row in half */
+  .cl-rows {
+    mask-image: linear-gradient(to bottom, #000 82%, transparent);
+  }
+}
+/* these cards measure themselves: their layout follows their own size, not the screen's */
+.widget:has(.cl-glance, .dev-rows, .dev-scripts, .git-strip, .branches, .dev-empty) {
+  container-type: size;
+}
+
+/* Claude's mark next to its name, in its own orange */
+.cl-mark {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  fill: #d97757;
+}
+.plugin h1 .cl-mark {
+  width: 22px;
+  height: 22px;
+}
+/* a wide Claude card: the limits, the sessions, and the subagents they started */
+.cl-glance:has(.cl-agents) {
+  grid-template-columns: minmax(140px, 22%) minmax(0, 1fr) minmax(0, 32%);
+}
+.cl-agents {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 14px;
+  border-left: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+}
+.cl-agents-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--text-2) 75%, transparent);
+}
+.cl-agents-h em {
+  font-style: normal;
+  letter-spacing: 0;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: color-mix(in srgb, #d97757 20%, transparent);
+  color: #d97757;
+}
+.cl-agents ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 85%, transparent);
+}
+.cl-agents li {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.cl-agents li > i {
+  font-size: 15px;
+  color: var(--text-2);
+}
+.cl-agents li.run {
+  background: color-mix(in srgb, #d97757 10%, transparent);
+}
+.cl-agents li.run > i {
+  color: #d97757;
+  animation: dev-spin 1s linear infinite;
+}
+.cl-agents li span {
+  display: grid;
+  min-width: 0;
+}
+.cl-agents b,
+.cl-agents li span small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cl-agents b {
+  font-size: 12.5px;
+}
+.cl-agents li span small {
+  font-size: 10.5px;
+  color: var(--text-2);
+}
+.cl-agents li.run span small {
+  color: #d97757;
+}
+/* not enough room for a third column: the subagents stay out */
+@container (max-width: 520px) {
+  .cl-glance:has(.cl-agents) {
+    grid-template-columns: minmax(150px, 30%) 1fr;
+  }
+  .cl-agents {
+    display: none;
+  }
+}
+@container (max-width: 420px) {
+  .cl-glance:has(.cl-agents) {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cl-agents li.run > i,
+  .task-row.run > i {
+    animation: none;
+  }
+}
+/* a card title's icon and name keep their gap when they share a span */
+.w-cap > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}

@@ -12,6 +12,7 @@ import { setClaudeHooks } from "./claude-hooks";
 import { createAwayLock } from "./away";
 import { openTarget } from "./actions";
 import { createLive } from "./live";
+import { createDev } from "./dev";
 import { createSpotify, type TransferResult } from "./spotify";
 import { createDiscord } from "./discord";
 import { createSteam } from "./steam";
@@ -94,7 +95,8 @@ const steam = createSteam();
 await steam.loaded;
 const discord = createDiscord(settings.port, () => server.publish("all", JSON.stringify({ type: "discord", discord: discord.state() })));
 await discord.loaded;
-const { live, start: startLive } = createLive(helper, settings.weather, spotify, steam, lol);
+const dev = createDev(() => live.devChanged());
+const { live, start: startLive } = createLive(helper, settings.weather, spotify, steam, lol, dev);
 const options: AgentOptions = {
   port: settings.port,
   webDir: join(import.meta.dir, "../../dist/web"),
@@ -124,6 +126,7 @@ const options: AgentOptions = {
   steam,
   opgg,
   lol,
+  dev,
   claude: {
     asks,
     hookToken,

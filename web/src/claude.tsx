@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ClaudeDone, PressResult } from "./agent";
 import type { Strings } from "./i18n";
+import type { AgentInfo } from "../../src/agent/claude";
+import { ago } from "./monitor";
 import type { Ask, ChatLine, Item, SessionInfo, Usage } from "./types";
 import type { Ctx } from "./widgets";
 
@@ -18,16 +20,18 @@ const readDismissed = (): string[] => {
 };
 const time = (locale: string, ms: number) => new Date(ms).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
 
+/** Claude's own mark: twelve rays around the centre. */
+export const ClaudeMark = ({ className, label }: { className: string; label?: string }) => (
+  <svg className={className} viewBox="0 0 24 24" role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+    {Array.from({ length: 12 }, (_, i) => (
+      <rect key={i} x="11" y="1.5" width="2" height="9.5" rx="1" transform={`rotate(${i * 30} 12 12)`} />
+    ))}
+  </svg>
+);
+
 /** The app the session runs in, by its own icon. */
 function AppIcon({ app }: { app: string }) {
-  if (app === "claude-desktop")
-    return (
-      <svg className="cl-app claude" viewBox="0 0 24 24" role="img" aria-label="Claude">
-        {Array.from({ length: 12 }, (_, i) => (
-          <rect key={i} x="11" y="1.5" width="2" height="9.5" rx="1" transform={`rotate(${i * 30} 12 12)`} />
-        ))}
-      </svg>
-    );
+  if (app === "claude-desktop") return <ClaudeMark className="cl-app claude" label="Claude" />;
   const vscode = app.includes("vscode");
   return <i className={`cl-app ti ti-${vscode ? "brand-vscode" : "terminal-2"}`} role="img" aria-label={vscode ? "VS Code" : "Terminal"} />;
 }
@@ -86,7 +90,7 @@ export function ClaudeGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
     <>
       <span className="w-title w-cap">
         <span>
-          <i className={`ti ti-${item.icon}`} aria-hidden="true" />
+          <ClaudeMark className="cl-mark" />
           {item.label}
         </span>
         {waiting > 0 && <span className="w-live">● {t.waiting}</span>}
@@ -159,9 +163,43 @@ export function ClaudeGlance({ item, ctx }: { item: Item; ctx: Ctx }) {
               })}
             </ul>
           )}
+          <Agents agents={c.agents ?? []} sessions={sessions} ctx={ctx} />
         </div>
       )}
     </>
+  );
+}
+
+/** The subagents the sessions started: what each one is doing, and whether it is still at it. */
+function Agents({ agents, sessions, ctx }: { agents: AgentInfo[]; sessions: SessionInfo[]; ctx: Ctx }) {
+  const { t, locale } = ctx;
+  const running = agents.filter((a) => a.running).length;
+  const sessionName = (id: string) => {
+    const s = sessions.find((x) => x.id === id);
+    return s ? s.title || s.project : "";
+  };
+  return (
+    <div className="cl-agents">
+      <span className="cl-agents-h">
+        {t.subagents}
+        {running > 0 && <em>{running}</em>}
+      </span>
+      {agents.length === 0 ? (
+        <p className="w-sub">{t.noSubagents}</p>
+      ) : (
+        <ul>
+          {agents.map((a) => (
+            <li key={a.id} className={a.running ? "run" : ""}>
+              <i className={`ti ti-${a.running ? "loader-2" : "check"}`} aria-hidden="true" />
+              <span>
+                <b>{a.description || a.type}</b>
+                <small>{[a.running ? t.working : ago(locale, a.updated), a.type, sessionName(a.session)].filter(Boolean).join(" · ")}</small>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

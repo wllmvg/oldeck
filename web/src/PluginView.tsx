@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { ClaudeMark } from "./claude";
 
 export interface SheetContent {
   title: string;
@@ -43,7 +44,7 @@ export function Sheet({ content, back, onClose }: { content: SheetContent | null
         </button>
         {shown && (
           <h1>
-            {shown.icon && <i className={`ti ti-${shown.icon}`} aria-hidden="true" />}
+            {shown.icon === "claude" ? <ClaudeMark className="cl-mark" /> : shown.icon && <i className={`ti ti-${shown.icon}`} aria-hidden="true" />}
             {shown.title}
           </h1>
         )}

@@ -102,6 +102,10 @@ const WIDGET_LOOK: Record<WidgetKind, [icon: string, w: number, h: number]> = {
   browser: ["world", 4, 3],
   sites: ["star", 4, 2],
   status: ["layout-navbar", 8, 1],
+  servers: ["server-2", 3, 2],
+  tasks: ["checklist", 2, 2],
+  git: ["git-commit", 3, 1],
+  branches: ["git-branch", 2, 1],
 };
 
 /** The PC's library: common keys first, then every widget at its usual size. */

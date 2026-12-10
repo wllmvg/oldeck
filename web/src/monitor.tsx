@@ -411,7 +411,7 @@ function Status({ s, t }: { s: Speed; t: Strings }) {
 }
 
 /** "hace 5 min" */
-function ago(locale: string, at: number) {
+export function ago(locale: string, at: number) {
   const m = Math.round((Date.now() - at) / 60_000);
   const f = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   return m < 60 ? f.format(-m, "minute") : m < 1440 ? f.format(-Math.round(m / 60), "hour") : f.format(-Math.round(m / 1440), "day");

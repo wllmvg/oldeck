@@ -11,7 +11,7 @@ const WIDGET_CAT: Record<string, string> = {
   clock: "home", weather: "home",
   system: "system", speedtest: "system", storage: "system", network: "system", cpu: "system", ram: "system", gpu: "system", disk: "system", status: "system",
   nowplaying: "media", mixer: "media", spotify: "media", onair: "media",
-  claude: "ai", browser: "app",
+  claude: "ai", browser: "app", servers: "system", tasks: "app", git: "app", branches: "app",
   lol: "game", steam: "game", discord: "game",
 };
 const INLINE = new Set(["lol"]);

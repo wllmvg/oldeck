@@ -1,3 +1,4 @@
+import { kindOf, listenersFrom, projectFrom, projectOf, resultOf, statusFrom } from "../src/agent/dev";
 import { isOldeck } from "../src/agent/previous";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -184,6 +185,7 @@ describe("server", () => {
     spotify: async (a) => void asked.push(a),
     appVolume: async () => {},
     emptyBin: async () => void asked.push("emptybin"),
+    devChanged: () => {},
     browser: async (a) => void asked.push(`browser:${a}`),
     tabs: async () => [],
     tab: async () => true,
@@ -1103,4 +1105,55 @@ test("poolFrom counts your Rift games per champion and lane, skipping ARAM and r
   expect(pool["45"]!.adc).toMatchObject({ play: 1, win: 1 });
   // the same averages as OP.GG's season totals: 2 games of 30 min, 160 CS each
   expect(myChampionFrom(pool["131"]!.mid)).toMatchObject({ games: 2, winRate: 0.5, kills: 5, deaths: 2, kda: 4.5, csPerMin: 5.3, damagePerMin: 500, controlWards: 2 });
+});
+
+describe("VS Code page", () => {
+  test("git status: branch, uncommitted files, commits to push and pull", () => {
+    expect(statusFrom("## main...origin/main [ahead 2, behind 1]\n M src/a.ts\n?? b.ts\n")).toEqual({ branch: "main", changes: 2, ahead: 2, behind: 1 });
+    expect(statusFrom("## feat/x")).toEqual({ branch: "feat/x", changes: 0, ahead: 0, behind: 0 });
+    expect(statusFrom("## No commits yet on main\n?? a")).toEqual({ branch: "main", changes: 1, ahead: 0, behind: 0 });
+  });
+  test("netstat: listening ports in any language, IPv4 and IPv6", () => {
+    const text = [
+      "  Proto  Dirección local          Dirección remota        Estado           PID",
+      "  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING       1720",
+      "  TCP    127.0.0.1:5173         0.0.0.0:0              ESCUCHANDO      88",
+      "  TCP    192.168.1.5:50000      20.1.2.3:443           ESTABLISHED     99",
+      "  TCP    [::1]:3000             [::]:0                 LISTENING       77",
+    ].join("\r\n");
+    expect(listenersFrom(text)).toEqual([[135, 1720], [5173, 88], [3000, 77]]);
+  });
+  test("a script's result: tests passed and failed, TypeScript errors", () => {
+    expect(resultOf("test", true, " 91 pass\n 0 fail\n")).toEqual({ state: "ok", pass: 91, fail: 0 });
+    expect(resultOf("test", false, "\x1b[32m 90 pass\x1b[0m\n 1 fail")).toEqual({ state: "fail", pass: 90, fail: 1 });
+    expect(resultOf("typecheck", false, "a.ts(1,1): error TS2322: x\nb.ts(2,2): error TS2741: y")).toEqual({ state: "fail", errors: 2 });
+    expect(resultOf("build", true, "done")).toEqual({ state: "ok" });
+  });
+  test("a server's project and kind, from its command line", () => {
+    const vite = String.raw`C:\Users\me\AppData\Roaming\npm\node_modules\bun\bin\bun.exe C:\code\mi web\node_modules\vite\bin\vite.js`;
+    expect(projectOf(vite)).toBe("mi web");
+    expect(kindOf(vite, "bun")).toBe("Vite");
+    expect(projectOf(String.raw`"C:\Program Files\nodejs\node.exe" C:\code\api\src\index.js`)).toBe("api");
+    expect(projectOf(String.raw`C:\Users\me\AppData\Roaming\npm\node_modules\bun\bin\bun.exe server.js`)).toBe("");
+    expect(kindOf("python -m http.server 8000", "python")).toBe("Python HTTP");
+    expect(kindOf("node server.js", "node")).toBe("Node");
+  });
+  test("the project open in VS Code: the folder its window title names", () => {
+    const folders = [String.raw`C:\code\web`, String.raw`C:\code\oldeck`];
+    expect(projectFrom("● dev.ts - oldeck - Visual Studio Code", folders)).toBe(folders[1]!);
+    expect(projectFrom("Welcome - Visual Studio Code", folders)).toBe(folders[0]!);
+    expect(projectFrom("x", [])).toBeNull();
+  });
+});
+
+test("branch graph: every dot on the card, the ring on the branch you are on", async () => {
+  const { branchGraph } = await import("../web/src/dev");
+  const g = branchGraph("main", [
+    { name: "feat/a", ahead: 5, merged: false, current: true },
+    { name: "fix/b", ahead: 0, merged: true, current: false },
+  ], "feat/a");
+  expect(g.dots.every((d) => d.x >= 0 && d.x <= 100 && d.y >= 0 && d.y <= 100)).toBe(true);
+  expect(g.dots.filter((d) => d.cls.includes("head"))).toHaveLength(1);
+  expect(g.dots.find((d) => d.cls.includes("head"))!.cls).toContain("mine");
+  expect(branchGraph("main", [], "main").dots.find((d) => d.cls.includes("head"))!.cls).toContain("base");
 });

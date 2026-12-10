@@ -2,6 +2,7 @@ import type { Input } from "./actions";
 import { callArgs, consentApp, type CallApp, type CallKey } from "./calls";
 import { BROWSER_APPS, browserArgs, tabTitle, titleHosts, toTab, topSites, type BrowserAction, type RawTab, type Site, type Tab, type TabOp } from "./browser";
 import { createClaude, type ClaudeSummary } from "./claude";
+import type { Dev, DevState } from "./dev";
 import type { Place } from "./config";
 import { mediaKey, type MediaCommand } from "./keys";
 import { createSensors, type Gpu } from "./sensors";
@@ -67,6 +68,8 @@ export interface LiveState {
   network: NetState | null;
   /** champion select or a match in progress; null otherwise */
   lol: LolState | null;
+  /** the project open in VS Code, its git, scripts and the dev servers; null while VS Code is closed */
+  dev: DevState | null;
 }
 export interface Drive {
   /** "C:" */
@@ -127,6 +130,8 @@ export interface Live extends Input {
   lock(): Promise<void>;
   spotify(a: SpotifyAction): Promise<void>;
   emptyBin(): Promise<void>;
+  /** a script finished or a server stopped: read the dev state on the next poll */
+  devChanged(): void;
 }
 
 const POLL_MS = 1500;
@@ -168,7 +173,7 @@ async function readWifi(): Promise<Wifi | null> {
 
 const apps = (keys: unknown) => [...new Set((Array.isArray(keys) ? keys : []).map((k) => consentApp(String(k))))];
 
-export function createLive(helper: WinHelper, place: Place, spotify: Spotify, steam: Steam, lol: Lol) {
+export function createLive(helper: WinHelper, place: Place, spotify: Spotify, steam: Steam, lol: Lol, dev: Dev) {
   let current: LiveState | null = null;
   let sites: { app: string; at: number; list: Promise<Site[]> } | null = null;
   let titles: { app: string; at: number; map: Promise<Map<string, string>> } | null = null;
@@ -198,6 +203,8 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify, st
   let lolState: LolState | null = null;
   const keep = (list: (number | null)[], v: number) => (v === -2 ? list : [...list, v < 0 ? null : v].slice(-HISTORY));
   let spotifyDue = true;
+  let devState: DevState | null = null;
+  let devDue = true;
   let spotifyError = "";
 
   async function poll() {
@@ -231,6 +238,11 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify, st
         ),
       tick++ % 2 === 0 && Promise.all([sensors.cpu(), sensors.gpu()]).then(([cpuTemp, gpu]) => void (temps = { cpuTemp, gpu })),
     ]);
+    // the VS Code page: git and the servers every few seconds, and right after a script or a stop
+    if (devDue || tick % 4 === 1) {
+      devDue = false;
+      dev.read(Array.isArray(raw.code) ? String(raw.code[1] ?? "") : null).then((d) => void (devState = d), (e) => console.error(`[dev] ${e.message}`));
+    }
     const m = raw.media;
     const trackKey = m ? `${m.title}\n${m.artist}\n${m.app}` : "";
     if (trackKey !== artFor) {
@@ -269,6 +281,7 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify, st
       steam: steamState,
       storage,
       lol: lolState,
+      dev: devState,
       network: pings.toInternet.length || pings.toRouter.length ? { router: statsFrom(pings.router, pings.toRouter), internet: statsFrom(INTERNET_HOST, pings.toInternet), wifi } : null,
     };
     if (JSON.stringify(next) !== JSON.stringify(current)) {
@@ -343,6 +356,10 @@ export function createLive(helper: WinHelper, place: Place, spotify: Spotify, st
       return sites.list;
     },
     lock: () => helper.call<void>("lock"),
+    devChanged() {
+      devDue = true;
+      void live.refresh();
+    },
     async spotify(a) {
       await spotify.run(a, spotifyState?.now ?? null);
       spotifyDue = true;

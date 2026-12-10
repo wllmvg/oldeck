@@ -25,6 +25,7 @@ import { adviceFrom, isChampionKey, isPosition, myChampionFrom, opggRegion, over
 const POOL_SIZE = 6;
 const POOL_MIN_GAMES = 2;
 import type { Lol } from "./lol";
+import { isTask, type Dev } from "./dev";
 
 export interface AgentOptions {
   port: number;
@@ -49,6 +50,8 @@ export interface AgentOptions {
   steam?: Steam;
   opgg?: Opgg;
   lol?: Lol;
+  /** the VS Code page: scripts, git and dev servers */
+  dev?: Dev;
   claude?: { asks: Asks; hookToken: string; chat: (id: string) => Promise<ChatLine[] | null>; done?: (session: { sessionId: string; project: string }) => void };
   /** tells the phones to bring up a page, and to pin (true) or unpin (false) it */
   goto?: (pageId: string | null, pin?: boolean) => void;
@@ -199,6 +202,20 @@ export async function runCommand(o: AgentOptions, msg: any): Promise<Result | nu
       const a = parseAction(msg);
       if (!o.live || !a) return reply(false, "bad-request");
       return attempt(() => o.live!.spotify(a));
+    }
+    case "dev.task":
+      if (!o.dev || !isTask(msg.name)) return reply(false, "bad-request");
+      return o.dev.task(msg.name) ? reply(true) : reply(false, "no-script");
+    case "dev.start":
+      if (!o.dev || typeof msg.script !== "string") return reply(false, "bad-request");
+      return o.dev.start(msg.script) ? reply(true) : reply(false, "no-script");
+    case "dev.stop":
+      // only a server in the list: the phone can not close any process
+      if (!o.dev || !Number.isInteger(msg.pid) || msg.pid <= 0) return reply(false, "bad-request");
+      return (await o.dev.stop(msg.pid)) ? reply(true) : reply(false, "gone");
+    case "dev.open": {
+      const url = o.dev && Number.isInteger(msg.port) ? o.dev.url(msg.port) : null;
+      return url ? attempt(() => o.run({ type: "open", target: url })) : reply(false, "gone");
     }
     case "claude.answer":
       return o.claude?.asks.answer(msg.id, msg) ? reply(true) : reply(false, "gone");

@@ -11,6 +11,7 @@ import { SteamFull, SteamGlance } from "./steam";
 import { StorageFull, StorageGlance } from "./storage";
 import { NetworkFull, NetworkGlance } from "./network";
 import { LolFull, LolGlance } from "./lol";
+import { BranchesGlance, GitGlance, ServersGlance, TasksGlance } from "./dev";
 import { Mini } from "./mini";
 import type { Ask, DiscordState, Item, LiveState, MediaInfo } from "./types";
 
@@ -67,6 +68,10 @@ export function Glance({ item, ctx }: { item: Item; ctx: Ctx }) {
   if (item.widget === "network") return <NetworkGlance item={item} ctx={ctx} />;
   if (item.widget === "lol") return <LolGlance item={item} ctx={ctx} />;
   if (item.widget === "spotify") return <SpotifyGlance item={item} ctx={ctx} />;
+  if (item.widget === "servers") return <ServersGlance item={item} ctx={ctx} />;
+  if (item.widget === "tasks") return <TasksGlance item={item} ctx={ctx} />;
+  if (item.widget === "git") return <GitGlance item={item} ctx={ctx} />;
+  if (item.widget === "branches") return <BranchesGlance item={item} ctx={ctx} />;
   if (item.widget === "nowplaying") {
     const m = ctx.live?.media;
     // the card wears the cover edge to edge, like the player app's own now-playing view
@@ -158,6 +163,16 @@ export function Full({ item, ctx }: { item: Item; ctx: Ctx }) {
   if (item.widget === "network") return <NetworkFull ctx={ctx} />;
   if (item.widget === "lol") return <LolFull ctx={ctx} />;
   if (item.widget === "spotify") return <SpotifyFull ctx={ctx} />;
+  // the VS Code page's widgets: the same view, with room
+  if (item.widget === "servers") return <div className="dev-full"><ServersGlance item={item} ctx={ctx} /></div>;
+  if (item.widget === "tasks") return <div className="dev-full"><TasksGlance item={item} ctx={ctx} /></div>;
+  if (item.widget === "git" || item.widget === "branches")
+    return (
+      <div className="dev-full">
+        <GitGlance item={item} ctx={ctx} />
+        <BranchesGlance item={item} ctx={ctx} />
+      </div>
+    );
   if (item.widget === "nowplaying") {
     const m = ctx.live?.media;
     return (

@@ -166,9 +166,9 @@ export function Deck({ t, locale, pcName, onUnpaired }: { t: Strings; locale: st
   // a Claude Code prompt comes first: Claude is waiting on it
   const ask = asks[0];
   const sheet: SheetContent | null = ask
-    ? { title: ask.questions ? t.askQuestion : t.askTitle, icon: "sparkles", body: <AskView key={ask.id} ask={ask} t={t} send={ctx.send} /> }
+    ? { title: ask.questions ? t.askQuestion : t.askTitle, icon: "claude", body: <AskView key={ask.id} ask={ask} t={t} send={ctx.send} /> }
     : plugin
-    ? { title: plugin.label, icon: plugin.icon, cat: catOf(plugin), body: <Full item={plugin} ctx={ctx} /> }
+    ? { title: plugin.label, icon: plugin.widget === "claude" ? "claude" : plugin.icon, cat: catOf(plugin), body: <Full item={plugin} ctx={ctx} /> }
     : ed.item
       ? {
           title: `${t.editItem}: ${ed.item.label}`,
