@@ -61,25 +61,33 @@ function Meter({ label, value, text }: { label: string; value: number; text: str
 
 // ---------- status bar ----------
 
-/** one reading of the status bar: icon, name and number over a thin bar that turns red near full */
-function Gauge({ icon, label, value, tone, hot = 0.85, extra }: { icon: string; label: string; value: number | null; tone: string; hot?: number; extra?: string }) {
-  const v = value === null ? null : Math.max(0, Math.min(1, value));
+type Bar = { name?: string; value: number };
+/** one cell of the status bar: icon, name and number on a line, its bar (or one per disk) right under it */
+function Cell({ icon, label, value, extra, tone, bars, hot = 0.85, more, title }: { icon: string; label: string; value?: number | null; extra?: string; tone: string; bars: Bar[]; hot?: number; more?: number; title?: string }) {
+  const toneOf = (v: number) => (v >= hot ? "var(--err)" : tone);
   return (
-    <div className="st-g" style={{ "--tone": v !== null && v >= hot ? "var(--err)" : tone } as React.CSSProperties}>
+    <div className="st-g" title={title}>
       <span className="st-h">
-        <i className={`ti ti-${icon}`} aria-hidden="true" />
+        <i className={`ti ti-${icon}`} aria-hidden="true" style={{ color: tone }} />
         <span className="st-l">{label}</span>
-        <b>{v === null ? "—" : pct(v)}</b>
         {extra && <small>{extra}</small>}
+        {more !== undefined && more > 0 && <small>+{more}</small>}
+        {value !== undefined && <b>{value === null ? "—" : pct(value)}</b>}
       </span>
-      <span className="st-bar" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={v === null ? undefined : Math.round(v * 100)}>
-        <span style={{ width: v === null ? 0 : pct(v) }} />
-      </span>
+      {bars.map((x, i) => (
+        <span key={x.name ?? i} className="st-row" style={{ "--tone": toneOf(x.value) } as React.CSSProperties}>
+          {x.name && <em>{x.name}</em>}
+          <span className="st-bar" role="meter" aria-label={x.name ?? label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(x.value * 100)}>
+            <span style={{ width: pct(Math.max(0, Math.min(1, x.value))) }} />
+          </span>
+          {x.name && <b>{pct(x.value)}</b>}
+        </span>
+      ))}
     </div>
   );
 }
 
-/** Home's top strip: the time, each part's load, the fullest fixed disks and the volume, side by side. */
+/** Home's top strip: the time, each part's load, the GPU's memory and the fullest fixed disks, side by side. */
 export function StatusGlance({ ctx }: { ctx: Ctx }) {
   const { t, locale, live } = ctx;
   const [now, setNow] = useState(() => new Date());
@@ -88,13 +96,14 @@ export function StatusGlance({ ctx }: { ctx: Ctx }) {
     return () => clearInterval(id);
   }, []);
   const s = live?.system;
-  const m = live?.master;
+  const g = s?.gpu;
   // fullest first: with three or more disks the two that need attention stay, the rest is a count
   const drives = (live?.storage?.drives ?? [])
     .filter((d) => !d.removable && d.total > 0)
-    .map((d) => ({ name: d.name, used: 1 - d.free / d.total }))
-    .sort((a, b) => b.used - a.used);
-  const more = drives.length - 2;
+    .map((d) => ({ name: d.name, value: 1 - d.free / d.total }))
+    .sort((a, b) => b.value - a.value);
+  const ram = s ? s.ram.used / s.ram.total : null;
+  const vram = g?.mem ? g.mem.used / g.mem.total : null;
   return (
     <div className="status-bar">
       <span className="st-clock">
@@ -105,27 +114,13 @@ export function StatusGlance({ ctx }: { ctx: Ctx }) {
           {now.toLocaleDateString(locale, { day: "numeric", month: "short" })}
         </small>
       </span>
-      <Gauge icon="cpu" label={t.cpu} value={s ? s.cpu : null} tone="var(--ic-media)" extra={s?.cpuTemp != null ? `${Math.round(s.cpuTemp)}°` : undefined} />
-      {s?.gpu && <Gauge icon="device-desktop-analytics" label={t.gpu} value={s.gpu.load / 100} tone="var(--ic-game)" extra={`${Math.round(s.gpu.temp)}°`} />}
-      <Gauge icon="device-sd-card" label={t.ram} value={s ? s.ram.used / s.ram.total : null} tone="var(--ic-ai)" />
-      <div className="st-disks">
-        <span className="st-h">
-          <i className="ti ti-database" aria-hidden="true" />
-          <span className="st-l">{t.statusDisks}</span>
-          {more > 0 && <small>+{more}</small>}
-        </span>
-        {drives.length === 0 && <b className="st-none">—</b>}
-        {drives.slice(0, 2).map((d) => (
-          <span key={d.name} className="st-disk" style={{ "--tone": d.used >= 0.9 ? "var(--err)" : d.used >= 0.75 ? "var(--warn, #fbbf24)" : "var(--ok)" } as React.CSSProperties}>
-            <em>{d.name}</em>
-            <span className="st-bar" role="meter" aria-label={d.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(d.used * 100)}>
-              <span style={{ width: pct(d.used) }} />
-            </span>
-            <b>{pct(d.used)}</b>
-          </span>
-        ))}
-      </div>
-      <Gauge icon={m?.mute ? "volume-off" : "volume"} label={t.widgets.mixer} value={m ? (m.mute ? 0 : m.volume) : null} tone="var(--accent)" hot={2} />
+      <Cell icon="cpu" label={t.cpu} value={s ? s.cpu : null} extra={s?.cpuTemp != null ? `${Math.round(s.cpuTemp)}°` : undefined} tone="var(--ic-media)" bars={[{ value: s?.cpu ?? 0 }]} />
+      {g && <Cell icon="device-desktop-analytics" label={t.gpu} value={g.load / 100} extra={`${Math.round(g.temp)}°`} tone="var(--ic-game)" bars={[{ value: g.load / 100 }]} />}
+      {g?.mem && (
+        <Cell icon="stack-2" label={t.vram} value={vram} tone="var(--ic-game)" bars={[{ value: vram ?? 0 }]} title={`${gb(locale, g.mem.used)} / ${gb(locale, g.mem.total)} GB`} />
+      )}
+      <Cell icon="device-sd-card" label={t.ram} value={ram} tone="var(--ic-ai)" bars={[{ value: ram ?? 0 }]} title={s ? `${gb(locale, s.ram.used)} / ${gb(locale, s.ram.total)} GB` : undefined} />
+      <Cell icon="database" label={t.statusDisks} tone="var(--ic-system)" bars={drives.slice(0, 2)} hot={0.9} more={drives.length - 2} />
     </div>
   );
 }

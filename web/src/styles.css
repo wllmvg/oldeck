@@ -6059,7 +6059,7 @@ i.ti-brand-vscode.cl-app {
   overflow: visible;
 }
 
-/* ---------- status bar widget: time, loads, disks and volume in one strip ---------- */
+/* ---------- status bar widget: time, loads, GPU memory and disks in one strip ---------- */
 .widget:has(> .status-bar) {
   padding: 0;
   justify-content: stretch;
@@ -6074,68 +6074,90 @@ i.ti-brand-vscode.cl-app {
   grid-template-columns: auto;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(10px, 2.4cqw, 26px);
-  padding: 0 clamp(12px, 2.2cqw, 22px);
+  /* one row, centred; every cell starts at its top so the names share a line and each bar sits under its name */
+  align-content: center;
+  align-items: start;
+  gap: clamp(8px, 2cqw, 24px);
+  padding: 8px clamp(10px, 2cqw, 22px);
 }
 .st-clock {
+  align-self: center;
   display: flex;
   align-items: center;
   gap: 8px;
   white-space: nowrap;
 }
 .st-clock b {
-  font-size: clamp(22px, 44cqh, 46px);
+  font-size: clamp(22px, 40cqh, 46px);
   font-weight: 800;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
 .st-clock small {
-  font-size: clamp(10px, 14cqh, 13px);
+  font-size: clamp(10px, 13cqh, 13px);
   line-height: 1.2;
   color: var(--text-2);
 }
-.st-g,
-.st-disks {
+.st-g {
   min-width: 0;
   display: grid;
-  gap: clamp(3px, 7cqh, 8px);
+  gap: 5px;
 }
 .st-h {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
-  font-size: clamp(10.5px, 14cqh, 13px);
+  font-size: clamp(11px, 1.5cqw, 13px);
   color: var(--text-2);
   white-space: nowrap;
+  line-height: 1.2;
 }
 .st-h i {
-  font-size: clamp(14px, 20cqh, 18px);
-  color: var(--tone, var(--ic-system));
+  font-size: clamp(14px, 2cqw, 18px);
   flex: none;
 }
 .st-l {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-right: auto;
-}
-.st-h b {
+  font-weight: 600;
   color: var(--text);
-  font-size: clamp(12.5px, 21cqh, 19px);
-  font-variant-numeric: tabular-nums;
 }
 .st-h small {
-  font-size: clamp(10px, 13cqh, 12px);
+  font-size: 0.85em;
   color: var(--text-2);
+}
+.st-h b {
+  margin-left: auto;
+  color: var(--text);
+  font-size: clamp(12px, 1.9cqw, 18px);
+  font-variant-numeric: tabular-nums;
+}
+.st-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px;
+  font-size: clamp(10.5px, 1.4cqw, 12.5px);
+}
+.st-row:not(:has(em)) {
+  grid-template-columns: 1fr;
+}
+.st-row em {
+  font-style: normal;
+  color: var(--text-2);
+}
+.st-row b {
+  font-variant-numeric: tabular-nums;
 }
 .st-bar {
   display: block;
-  height: clamp(4px, 7cqh, 7px);
+  height: clamp(4px, 0.8cqw, 7px);
   border-radius: 9px;
   background: color-mix(in srgb, var(--text) 12%, transparent);
   overflow: hidden;
+}
+.st-row:has(em) .st-bar {
+  height: clamp(3px, 0.6cqw, 5px);
 }
 .st-bar > span {
   display: block;
@@ -6144,41 +6166,19 @@ i.ti-brand-vscode.cl-app {
   background: var(--tone);
   transition: width 600ms var(--ease), background 300ms;
 }
-.st-disks .st-h i {
-  color: var(--ic-system);
-}
-.st-disk {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 6px;
-  font-size: clamp(10.5px, 13cqh, 12.5px);
-}
-.st-disk em {
-  font-style: normal;
-  color: var(--text-2);
-}
-.st-disk b {
-  font-variant-numeric: tabular-nums;
-}
-.st-disk .st-bar {
-  height: clamp(3px, 5cqh, 5px);
-}
-/* narrow: the words go, the icons say it */
-@container (max-width: 900px) {
-  .st-l {
+/* narrow phones: the date goes, so the names keep their room */
+@container (max-width: 720px) {
+  .st-clock small {
     display: none;
   }
-  .st-h b {
-    margin-left: auto;
-  }
 }
-/* short: the disks keep their two rows and lose their heading */
-@container (max-height: 70px) {
-  .st-disks > .st-h {
-    display: none;
-  }
-  .st-disks {
-    gap: 3px;
-  }
+/* a bar alone is just the bar: no line of text around it pushing it away from its name */
+.st-row {
+  line-height: 1;
+}
+.st-row:not(:has(em)) {
+  display: block;
+}
+.status-bar .st-h {
+  margin: 0;
 }

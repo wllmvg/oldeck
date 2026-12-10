@@ -6,6 +6,17 @@ const LHM_RETRY_MS = 30_000;
 export interface Gpu {
   temp: number;
   load: number;
+  /** video memory in bytes; null when the driver doesn't report it */
+  mem: { used: number; total: number } | null;
+}
+
+const MIB = 1024 ** 2;
+/** One line of nvidia-smi's csv (temperature, load, memory used and total in MiB) → the reading, or null. */
+export function gpuFrom(line: string): Gpu | null {
+  const [temp, load, used, total] = line.split(",").map((x) => Number(x.trim()));
+  if (!line.trim() || !Number.isFinite(temp)) return null;
+  const mem = Number.isFinite(used) && Number.isFinite(total) && total! > 0 ? { used: used! * MIB, total: total! * MIB } : null;
+  return { temp: temp!, load: Number.isFinite(load) ? load! : 0, mem };
 }
 
 /** Finds the CPU package temperature in LibreHardwareMonitor's sensor tree. Values look like "45,0 °C" or "45.0 °C". */
@@ -30,15 +41,14 @@ export function createSensors() {
   async function gpu(): Promise<Gpu | null> {
     if (noGpu) return null;
     try {
-      const p = Bun.spawn(["nvidia-smi", "--query-gpu=temperature.gpu,utilization.gpu", "--format=csv,noheader,nounits"], {
+      const p = Bun.spawn(["nvidia-smi", "--query-gpu=temperature.gpu,utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"], {
         stdout: "pipe",
         stderr: "ignore",
         windowsHide: true,
       });
       const out = await new Response(p.stdout).text();
       if ((await p.exited) !== 0) throw new Error("nvidia-smi failed");
-      const [temp, load] = out.split("\n")[0]!.split(",").map(Number);
-      return Number.isFinite(temp) ? { temp: temp!, load: load ?? 0 } : null;
+      return gpuFrom(out.split("\n")[0]!);
     } catch {
       noGpu = true; // no NVIDIA card or driver: stop asking
       return null;

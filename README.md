@@ -239,7 +239,7 @@ Widgets (`"kind": "widget"`, con `w` y `h` para el tamaño), que se tocan para a
 | `mixer` | Volumen general y por app. |
 | `system` | CPU, RAM, GPU, red en vivo, tiempo encendido y temperaturas. |
 | `cpu`, `ram`, `gpu`, `disk` | Un anillo con el porcentaje, pensado para 1×1. |
-| `status` | Barra de estado a lo ancho de la página (8×1): hora, CPU, GPU con su temperatura, RAM, tus dos discos más llenos (y cuántos más hay) y el volumen. En pantallas angostas quedan solo los iconos y los números. |
+| `status` | Barra de estado a lo ancho de la página (8×1): hora, CPU, GPU con su temperatura, memoria de la GPU (VRAM), RAM y tus dos discos más llenos (y cuántos más hay). |
 | `storage` | Espacio libre en cada disco. |
 | `network` | Latencia de internet y de tu router. |
 | `weather` | Clima actual de tu ciudad y comparación con la temperatura del PC. |

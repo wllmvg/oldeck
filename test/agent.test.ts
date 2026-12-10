@@ -31,7 +31,7 @@ import { adviceFrom, metaFrom, myChampionFrom, opggRegion, overallFrom, parseOpg
 import { alertsFrom } from "../web/src/lolAlerts";
 import { newerScript, scanHosts } from "../web/src/agent";
 import { gameFrom, loadingFrom, poolFrom, selectFrom } from "../src/agent/lol";
-import { cpuTempFrom } from "../src/agent/sensors";
+import { cpuTempFrom, gpuFrom } from "../src/agent/sensors";
 import { parseVolume, runCommand, startServer } from "../src/agent/server";
 import { hostsByTitle, rankSites, tabName, tabTitle, toTab } from "../src/agent/browser";
 
@@ -689,6 +689,11 @@ describe("monitor", () => {
     ] }] }] };
     expect(cpuTempFrom(tree)).toBe(57.5);
     expect(cpuTempFrom({ Text: "Sensor", Children: [] })).toBeNull();
+  });
+  test("reads the GPU's temperature, load and video memory from nvidia-smi", () => {
+    expect(gpuFrom("56, 12, 1210, 8151")).toEqual({ temp: 56, load: 12, mem: { used: 1210 * 1024 ** 2, total: 8151 * 1024 ** 2 } });
+    expect(gpuFrom("56, 12, [N/A], [N/A]")).toEqual({ temp: 56, load: 12, mem: null });
+    expect(gpuFrom("")).toBeNull();
   });
 });
 
