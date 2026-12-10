@@ -101,6 +101,7 @@ const WIDGET_LOOK: Record<WidgetKind, [icon: string, w: number, h: number]> = {
   cpu: ["cpu", 1, 1], ram: ["device-sd-card", 1, 1], gpu: ["device-desktop-analytics", 1, 1], disk: ["database", 1, 1],
   browser: ["world", 4, 3],
   sites: ["star", 4, 2],
+  status: ["layout-navbar", 8, 1],
 };
 
 /** The PC's library: common keys first, then every widget at its usual size. */

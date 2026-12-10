@@ -6058,3 +6058,127 @@ i.ti-brand-vscode.cl-app {
   flex: none;
   overflow: visible;
 }
+
+/* ---------- status bar widget: time, loads, disks and volume in one strip ---------- */
+.widget:has(> .status-bar) {
+  padding: 0;
+  justify-content: stretch;
+  align-items: stretch;
+}
+.status-bar {
+  container-type: size;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: auto;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(10px, 2.4cqw, 26px);
+  padding: 0 clamp(12px, 2.2cqw, 22px);
+}
+.st-clock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.st-clock b {
+  font-size: clamp(22px, 44cqh, 46px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.st-clock small {
+  font-size: clamp(10px, 14cqh, 13px);
+  line-height: 1.2;
+  color: var(--text-2);
+}
+.st-g,
+.st-disks {
+  min-width: 0;
+  display: grid;
+  gap: clamp(3px, 7cqh, 8px);
+}
+.st-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: clamp(10.5px, 14cqh, 13px);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.st-h i {
+  font-size: clamp(14px, 20cqh, 18px);
+  color: var(--tone, var(--ic-system));
+  flex: none;
+}
+.st-l {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-right: auto;
+}
+.st-h b {
+  color: var(--text);
+  font-size: clamp(12.5px, 21cqh, 19px);
+  font-variant-numeric: tabular-nums;
+}
+.st-h small {
+  font-size: clamp(10px, 13cqh, 12px);
+  color: var(--text-2);
+}
+.st-bar {
+  display: block;
+  height: clamp(4px, 7cqh, 7px);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  overflow: hidden;
+}
+.st-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 9px;
+  background: var(--tone);
+  transition: width 600ms var(--ease), background 300ms;
+}
+.st-disks .st-h i {
+  color: var(--ic-system);
+}
+.st-disk {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  font-size: clamp(10.5px, 13cqh, 12.5px);
+}
+.st-disk em {
+  font-style: normal;
+  color: var(--text-2);
+}
+.st-disk b {
+  font-variant-numeric: tabular-nums;
+}
+.st-disk .st-bar {
+  height: clamp(3px, 5cqh, 5px);
+}
+/* narrow: the words go, the icons say it */
+@container (max-width: 900px) {
+  .st-l {
+    display: none;
+  }
+  .st-h b {
+    margin-left: auto;
+  }
+}
+/* short: the disks keep their two rows and lose their heading */
+@container (max-height: 70px) {
+  .st-disks > .st-h {
+    display: none;
+  }
+  .st-disks {
+    gap: 3px;
+  }
+}

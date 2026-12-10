@@ -72,6 +72,7 @@ export function Mini({ item, ctx }: { item: Item; ctx: Ctx }): ReactNode {
       return <Ring value={d ? 1 - d.free / d.total : null} label={t.widgets.disk} sub={d ? `${d.name} ${gb(d.total - d.free)} GB` : undefined} tone="var(--ic-system)" warn={0.9} />;
     }
     case "system":
+    case "status":
       return <Ring value={s ? s.cpu : null} label={t.cpu} />;
     case "storage": {
       const d = mainDrive(ctx);

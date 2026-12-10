@@ -16,7 +16,7 @@ import { downloadFrom, friendsFrom, parseVdf } from "../src/agent/steam";
 import type { PhoneSettings } from "../src/agent/config";
 import { hostAllowed, lanAddresses } from "../src/agent/guard";
 import { parseCombo } from "../src/agent/keys";
-import { defaultLayout, saveLayout, validateLayout, type Action } from "../src/agent/layout";
+import { defaultLayout, saveLayout, validateLayout, WIDGETS, type Action } from "../src/agent/layout";
 import { addItem, addKey, addTemplatePage, firstFree, minGrid, place, removePage } from "../web/src/edit/ops";
 import { library, templates } from "../web/src/templates";
 import { COOKIE, LOCK_MAX, LOCK_MIN, MAX_TRIES, Pairing, readCookie } from "../src/agent/pairing";
@@ -801,7 +801,7 @@ describe("my league stats", () => {
 });
 
 describe("PC studio templates and library", () => {
-  const names = Object.fromEntries(["clock", "nowplaying", "mixer", "system", "weather", "speedtest", "onair", "claude", "spotify", "discord", "steam", "storage", "network", "lol", "cpu", "ram", "gpu", "disk", "browser", "sites"].map((w) => [w, w])) as any;
+  const names = Object.fromEntries(WIDGETS.map((w) => [w, w])) as any;
   test("every template becomes a valid page with all its items", () => {
     for (const spanish of [true, false])
       for (const tpl of templates(spanish)) {

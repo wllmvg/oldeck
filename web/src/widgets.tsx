@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PressResult } from "./agent";
 import type { Strings } from "./i18n";
 import { OnAirFull, OnAirGlance } from "./onair";
-import { SpeedFull, SpeedGlance, SystemFull, SystemGlance, WeatherFull, WeatherGlance } from "./monitor";
+import { SpeedFull, SpeedGlance, StatusGlance, SystemFull, SystemGlance, WeatherFull, WeatherGlance } from "./monitor";
 import { ClaudeFull, ClaudeGlance } from "./claude";
 import { BrowserGlance, SitesGlance } from "./browser";
 import { SpotifyFull, SpotifyGlance } from "./spotify";
@@ -54,6 +54,7 @@ export function Glance({ item, ctx }: { item: Item; ctx: Ctx }) {
   }
   if (item.widget === "clock") return <ClockGlance item={item} locale={ctx.locale} place={ctx.live?.weather?.place} />;
   if (item.widget === "system") return <SystemGlance item={item} ctx={ctx} />;
+  if (item.widget === "status") return <StatusGlance ctx={ctx} />;
   if (item.widget === "weather") return <WeatherGlance item={item} ctx={ctx} />;
   if (item.widget === "speedtest") return <SpeedGlance item={item} ctx={ctx} />;
   if (item.widget === "onair") return <OnAirGlance item={item} ctx={ctx} />;
@@ -144,7 +145,7 @@ function ClockGlance({ item, locale, place }: { item: Item; locale: string; plac
 /** The full plugin view, opened by tapping the widget. */
 export function Full({ item, ctx }: { item: Item; ctx: Ctx }) {
   if (item.widget === "clock") return <ClockFull locale={ctx.locale} />;
-  if (item.widget === "system" || item.widget === "cpu" || item.widget === "ram" || item.widget === "gpu") return <SystemFull ctx={ctx} />;
+  if (item.widget === "system" || item.widget === "cpu" || item.widget === "ram" || item.widget === "gpu" || item.widget === "status") return <SystemFull ctx={ctx} />;
   if (item.widget === "weather") return <WeatherFull ctx={ctx} />;
   if (item.widget === "speedtest") return <SpeedFull ctx={ctx} />;
   if (item.widget === "onair") return <OnAirFull ctx={ctx} />;

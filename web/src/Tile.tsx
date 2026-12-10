@@ -9,7 +9,7 @@ type KeyState = "idle" | "run" | "ok" | "err";
 /** each widget wears the colour of the key category it belongs with */
 const WIDGET_CAT: Record<string, string> = {
   clock: "home", weather: "home",
-  system: "system", speedtest: "system", storage: "system", network: "system", cpu: "system", ram: "system", gpu: "system", disk: "system",
+  system: "system", speedtest: "system", storage: "system", network: "system", cpu: "system", ram: "system", gpu: "system", disk: "system", status: "system",
   nowplaying: "media", mixer: "media", spotify: "media", onair: "media",
   claude: "ai", browser: "app",
   lol: "game", steam: "game", discord: "game",
