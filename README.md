@@ -119,6 +119,8 @@ bun run autostart:on
 
 Para quitarlo: `bun run autostart:off`.
 
+Mientras corre, oldeck deja su icono en el área de notificación (iconos ocultos): al pasar el ratón muestra la dirección; un clic abre la página del QR y el clic derecho tiene el editor y "Cerrar oldeck".
+
 <details>
 <summary><b>Desarrollo</b></summary>
 

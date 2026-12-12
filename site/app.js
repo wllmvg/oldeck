@@ -76,6 +76,7 @@ const EN = {
   i4t: "Connect the phone",
   i4p: "Scan it with the phone on the same Wi‑Fi. If it doesn't load, set your network to <b>Private</b> in Settings → Network & internet and allow Bun through the firewall when Windows asks.",
   i5t: "Start with Windows (optional)",
+  i5p: "It runs with no window: its icon stays in the notification area. One click opens the QR; right-click for the editor or to quit oldeck.",
   readme: "Full guide and troubleshooting", license: "Open source, MIT license",
   close: "Close",
   noAgentT: "We couldn't reach oldeck on this PC",

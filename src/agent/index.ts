@@ -19,6 +19,7 @@ import { createSteam } from "./steam";
 import { createOpgg } from "./opgg";
 import { createLol } from "./lol";
 import { WinHelper } from "./win/helper";
+import { startTray } from "./win/tray";
 import { noQuickEdit } from "./win/console";
 import { dataDir, loadSettings, savePhoneSettings, type PhoneSettings } from "./config";
 import { loadLayout, saveLayout, type Layout } from "./layout";
@@ -198,6 +199,7 @@ watch(dataDir(), (_e, file) => {
 });
 
 const url = phoneUrl(settings.port);
+startTray(settings.port, url, spanish);
 console.log(`\noldeck is running.\n  Phone:   ${url}\n  PIN:     ${pairing.pin}\n  QR page: http://localhost:${settings.port}/pair\n  Editor:  http://localhost:${settings.port}/edit\n  Data:    ${dataDir()}\n`);
 console.log(await QRCode.toString(`${url}/?pin=${pairing.pin}`, { type: "terminal", small: true }));
 

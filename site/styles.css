@@ -308,7 +308,8 @@ h1 em { font-style: normal; color: var(--accent); }
 .feat .shot { position: relative; min-height: 280px; padding: 44px clamp(20px, 3vw, 36px) clamp(20px, 3vw, 32px); display: grid; place-items: center; border: 1px solid #2c2c2c; border-radius: clamp(24px, 3vw, 36px); background: #000; box-shadow: 0 30px 70px -24px rgba(0, 0, 0, 0.9), inset 0 1px 0 #1c1c1c; }
 .feat .shot::before { content: "mi-pc"; position: absolute; left: 24px; top: 14px; font-size: 12px; color: var(--text-2); }
 .feat .shot::after { content: ""; position: absolute; left: 50%; bottom: 12px; width: 18px; height: 6px; border-radius: 3px; background: var(--accent); transform: translateX(-50%); }
-@media (min-width: 1021px) { .feat .shot { aspect-ratio: 844 / 440; } }
+/* this shape at the 280px minimum height needs a 537px column; narrower than 1200px the column is smaller, so the image keeps its natural height */
+@media (min-width: 1200px) { .feat .shot { aspect-ratio: 844 / 440; } }
 .sheet { width: min(100%, 380px); display: flex; flex-direction: column; gap: 10px; padding: 22px; border: 1px solid #2a2a2a; border-radius: 20px; background: #0f0f0f; box-shadow: 0 24px 50px -16px rgba(0, 0, 0, 0.9); }
 .sheet small { display: flex; gap: 8px; align-items: center; color: var(--cat-ai); font-size: 13px; font-weight: 600; }
 .sheet b { font-size: 18px; }
