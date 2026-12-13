@@ -637,7 +637,7 @@ async function pairPage(o: AgentOptions): Promise<string> {
   const ago = mins < 1 ? s("ahora mismo", "just now") : s(`hace ${mins} min`, `${mins} min ago`);
   const done = mins < RECENT_MIN ? `<p class="done"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg> ${esc(last!.name)} ${s("se conectó", "paired")} ${ago}. ${s("Ya puedes usar el panel en el teléfono.", "You can use the panel on the phone now.")}</p>` : "";
   return `<!doctype html><html lang="${o.spanish ? "es" : "en"}"><head><meta charset="utf-8"><meta http-equiv="refresh" content="5">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>oldeck · ${s("Conectar teléfono", "Pair a phone")}</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Oldeck · ${s("Conectar teléfono", "Pair a phone")}</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#000;color:#EDEDED;font:16px/1.5 system-ui,sans-serif}
 main{display:flex;gap:40px;align-items:center;padding:32px}.qr{width:240px;border-radius:16px;overflow:hidden;background:#fff}
 h1{font-size:24px;font-weight:600;margin:0 0 8px}p{margin:0 0 16px;color:#9A9A9A;max-width:32ch}

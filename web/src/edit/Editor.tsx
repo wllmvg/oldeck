@@ -50,7 +50,7 @@ export function Editor({ t, pcName }: { t: Strings; pcName: string }) {
     <div className="editor">
       <header className="ed-head">
         <h1>
-          oldeck <span>· {t.editorTitle}</span>
+          Oldeck <span>· {t.editorTitle}</span>
         </h1>
         {ed.dirty && <span className="ed-dirty">{t.unsaved}</span>}
         <p className={`ed-toast ${toast.ok ? "ok" : ""}`} role="status" aria-live="polite">

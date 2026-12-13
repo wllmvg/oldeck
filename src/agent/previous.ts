@@ -12,7 +12,7 @@ if ($c) { $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($c.OwningProce
   const p = Bun.spawn(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], { stdout: "pipe", stderr: "ignore" });
   const [pid, exe = "", cmd = ""] = (await new Response(p.stdout).text()).trim().split(/\r?\n/);
   if (!Number(pid) || Number(pid) === process.pid || !isOldeck(exe, cmd)) return false;
-  console.log(`Closing the oldeck that was already running (process ${pid}).`);
+  console.log(`Closing the Oldeck that was already running (process ${pid}).`);
   process.kill(Number(pid));
   return true;
 }

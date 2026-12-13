@@ -19,7 +19,7 @@ export function discordPage(o: { discord: Discord; port: number; spanish: boolea
 <label>Client Secret<input name="clientSecret" type="password" required autocomplete="off" spellcheck="false" placeholder="${discord.configured() ? s("guardado", "saved") : ""}"></label><button>${s("Guardar", "Save")}</button></form>
 ${discord.configured() ? `<form method="post" action="/discord/connect"><button>${s("Conectar con Discord", "Connect with Discord")}</button></form><p class="note">${s("Discord abrirá una ventana de autorización: acéptala. Tienes 2 minutos.", "Discord opens an authorization window: accept it. You have 2 minutes.")}</p>` : ""}`;
   return `<!doctype html><html lang="${o.spanish ? "es" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>oldeck · Discord</title>
+<title>Oldeck · Discord</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#000;color:#EDEDED;font:16px/1.5 system-ui,sans-serif}
 main{max-width:600px;padding:32px}h1{font-size:24px;font-weight:600;margin:0 0 16px}a{color:#22D3EE}code{display:inline-block;margin:6px 0;padding:4px 8px;border-radius:6px;background:#141414;user-select:all}
 li{margin-bottom:12px;color:#BDBDBD}form{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:16px 0}label{flex:1 1 200px;display:grid;gap:6px;font-size:13px;color:#9A9A9A}

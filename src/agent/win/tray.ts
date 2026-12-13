@@ -10,8 +10,8 @@ export function startTray(port: number, phoneUrl: string, spanish: boolean) {
   const path = join(dir, "tray.ps1");
   writeFileSync(path, "﻿" + script); // the BOM makes Windows PowerShell 5.1 read it as UTF-8
   const local = `http://localhost:${port}`;
-  const tip = `oldeck · ${phoneUrl.replace(/^https?:\/\//, "")}`;
-  const [qr, edit, quit] = spanish ? ["Conectar el teléfono (QR)", "Abrir el editor", "Cerrar oldeck"] : ["Connect the phone (QR)", "Open the editor", "Quit oldeck"];
+  const tip = `Oldeck · ${phoneUrl.replace(/^https?:\/\//, "")}`;
+  const [qr, edit, quit] = spanish ? ["Conectar el teléfono (QR)", "Abrir el editor", "Cerrar Oldeck"] : ["Connect the phone (QR)", "Open the editor", "Quit Oldeck"];
   const proc = Bun.spawn(
     ["powershell.exe", "-STA", "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path, "-Owner", String(process.pid), "-Tip", tip, "-Pair", `${local}/pair`, "-Edit", `${local}/edit`, "-OpenQr", qr, "-OpenEdit", edit, "-Quit", quit],
     { stdout: "ignore", stderr: "ignore", windowsHide: true },

@@ -18,7 +18,7 @@ export function steamPage(o: { steam: Steam; spanish: boolean; message?: string;
 </ol>
 <form method="post" action="/steam/key"><label>Web API Key<input name="key" required pattern="[0-9A-Fa-f]{32}" autocomplete="off" spellcheck="false"></label><button>${s("Guardar", "Save")}</button></form>`;
   return `<!doctype html><html lang="${o.spanish ? "es" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>oldeck · Steam</title>
+<title>Oldeck · Steam</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#000;color:#EDEDED;font:16px/1.5 system-ui,sans-serif}
 main{max-width:560px;padding:32px}h1{font-size:24px;font-weight:600;margin:0 0 16px}a{color:#22D3EE}code{padding:2px 6px;border-radius:6px;background:#141414;user-select:all}
 li{margin-bottom:12px;color:#BDBDBD}form{display:flex;gap:8px;align-items:end;margin:16px 0}label{flex:1;display:grid;gap:6px;font-size:13px;color:#9A9A9A}

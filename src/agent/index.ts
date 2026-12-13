@@ -36,7 +36,7 @@ import { closePrevious } from "./previous";
 const arg = process.argv[2];
 if (arg === "--autostart-on" || arg === "--autostart-off") {
   await setAutostart(arg === "--autostart-on");
-  console.log(arg === "--autostart-on" ? "oldeck starts at sign-in." : "oldeck no longer starts at sign-in.");
+  console.log(arg === "--autostart-on" ? "Oldeck starts at sign-in." : "Oldeck no longer starts at sign-in.");
   process.exit(0);
 }
 
@@ -49,7 +49,7 @@ if (arg === "--claude-hooks-on" || arg === "--claude-hooks-off") {
 if (arg === "--voice-setup") {
   const v = await voiceSetup();
   // printed only here, in the user's own terminal: these two go into the skill's code, nowhere else
-  console.log(`Paste these two into the Alexa skill (OLDECK_TOPIC and OLDECK_KEY), then restart oldeck:\n  OLDECK_TOPIC = '${v.topic}'\n  OLDECK_KEY   = '${v.key}'\nThey are saved in ${join(dataDir(), "voice.json")}.`);
+  console.log(`Paste these two into the Alexa skill (OLDECK_TOPIC and OLDECK_KEY), then restart Oldeck:\n  OLDECK_TOPIC = '${v.topic}'\n  OLDECK_KEY   = '${v.key}'\nThey are saved in ${join(dataDir(), "voice.json")}.`);
   process.exit(0);
 }
 
@@ -200,7 +200,7 @@ watch(dataDir(), (_e, file) => {
 
 const url = phoneUrl(settings.port);
 startTray(settings.port, url, spanish);
-console.log(`\noldeck is running.\n  Phone:   ${url}\n  PIN:     ${pairing.pin}\n  QR page: http://localhost:${settings.port}/pair\n  Editor:  http://localhost:${settings.port}/edit\n  Data:    ${dataDir()}\n`);
+console.log(`\nOldeck is running.\n  Phone:   ${url}\n  PIN:     ${pairing.pin}\n  QR page: http://localhost:${settings.port}/pair\n  Editor:  http://localhost:${settings.port}/edit\n  Data:    ${dataDir()}\n`);
 console.log(await QRCode.toString(`${url}/?pin=${pairing.pin}`, { type: "terminal", small: true }));
 
 /** Spotify Connect to the phone or this PC, one retry if the network hiccups, and an answer in time for Alexa (~8 s). */

@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/media/icon.svg" width="112" height="112" alt="Icono de oldeck">
+<img src="docs/media/icon.svg" width="112" height="112" alt="Icono de Oldeck">
 
-<h1>oldeck</h1>
+<h1>Oldeck</h1>
 
 **Tu teléfono viejo, convertido en el panel de control de tu PC con Windows.**
 
@@ -14,11 +14,11 @@
 
 **[Página web](https://wllmvg.github.io/oldeck/)** · **[Instalar](#instalación)** · **[Funciones](#funciones)** · **[Claude Code](#claude-code)** · **[Problemas](#si-el-teléfono-no-conecta)**
 
-<img src="docs/media/tour.gif" alt="El panel de oldeck en un teléfono: Inicio con anillos de RAM y CPU, la página Monitor, la hoja de Sistema, la partida de League of Legends y el mezclador de volumen" width="844">
+<img src="docs/media/tour.gif" alt="El panel de Oldeck en un teléfono: Inicio con anillos de RAM y CPU, la página Monitor, la hoja de Sistema, la partida de League of Legends y el mezclador de volumen" width="844">
 
 </div>
 
-Convierte un teléfono o tablet viejo en un panel de control para tu PC: atajos, música, el estado del PC, Claude Code y tu partida de League of Legends, a un toque y sin cambiar de ventana. **Funciona en el navegador del teléfono, así que sirve cualquier Android, iPhone o iPad.** oldeck es un programa pequeño que corre en tu PC y sirve el panel por tu Wi‑Fi: sin app en el teléfono, sin cuenta y sin nube.
+Convierte un teléfono o tablet viejo en un panel de control para tu PC: atajos, música, el estado del PC, Claude Code y tu partida de League of Legends, a un toque y sin cambiar de ventana. **Funciona en el navegador del teléfono, así que sirve cualquier Android, iPhone o iPad.** Oldeck es un programa pequeño que corre en tu PC y sirve el panel por tu Wi‑Fi: sin app en el teléfono, sin cuenta y sin nube.
 
 > **Estado:** versión temprana (0.x). Funciona en Windows 10 y 11; no hay instalador firmado, se arranca con [Bun](https://bun.sh) desde el código (ver [Instalación](#instalación)).
 
@@ -66,7 +66,7 @@ Y además:
 
 <img src="docs/media/pc-studio.png" alt="Centro del panel en el PC: el teléfono como lienzo editable, con la biblioteca de teclas y widgets debajo" width="100%">
 
-En el PC, oldeck abre un **centro del panel** donde el teléfono es el lienzo: arrastra teclas y widgets desde la biblioteca, cambia iconos y colores, añade páginas desde plantillas (Gamer, Música, Trabajo, Stream) y revisa tus conexiones. También puedes editar desde el propio teléfono con **Editar**.
+En el PC, Oldeck abre un **centro del panel** donde el teléfono es el lienzo: arrastra teclas y widgets desde la biblioteca, cambia iconos y colores, añade páginas desde plantillas (Gamer, Música, Trabajo, Stream) y revisa tus conexiones. También puedes editar desde el propio teléfono con **Editar**.
 
 ## Ligero de verdad
 
@@ -97,7 +97,7 @@ Necesitas Windows 10 u 11 y unos cinco minutos. Los comandos van en PowerShell.
 powershell -c "irm bun.sh/install.ps1 | iex"
 ```
 
-**2. Descarga oldeck:**
+**2. Descarga Oldeck:**
 
 ```powershell
 git clone https://github.com/wllmvg/oldeck; cd oldeck
@@ -119,7 +119,7 @@ bun run autostart:on
 
 Para quitarlo: `bun run autostart:off`.
 
-Mientras corre, oldeck deja su icono en el área de notificación (iconos ocultos): al pasar el ratón muestra la dirección; un clic abre la página del QR y el clic derecho tiene el editor y "Cerrar oldeck".
+Mientras corre, Oldeck deja su icono en el área de notificación (iconos ocultos): al pasar el ratón muestra la dirección; un clic abre la página del QR y el clic derecho tiene el editor y "Cerrar Oldeck".
 
 <details>
 <summary><b>Desarrollo</b></summary>
@@ -158,7 +158,7 @@ bun run claude-hooks:on
 
 Agrega un hook `PermissionRequest` a `~/.claude/settings.json` y guarda antes una copia en `settings.json.oldeck-backup`. Cada pedido aparece en el teléfono durante 90 segundos; si nadie responde, si tocas **Responder en el PC** o si el agente no está corriendo, Claude Code pregunta en el PC como siempre. Si respondes en el PC, el pedido se quita del teléfono en unos segundos: oldeck ve la respuesta en el transcript de la sesión. Para quitarlo: `bun run claude-hooks:off`.
 
-El mismo comando agrega un hook `Stop`. Con él, oldeck sabe cuándo Claude Code termina de responder: si no tienes Claude al frente en el PC (`claude` o `windowsterminal`), el teléfono muestra el aviso "Claude terminó" encima de la página abierta.
+El mismo comando agrega un hook `Stop`. Con él, Oldeck sabe cuándo Claude Code termina de responder: si no tienes Claude al frente en el PC (`claude` o `windowsterminal`), el teléfono muestra el aviso "Claude terminó" encima de la página abierta.
 
 ## Respuestas de Alexa en el panel
 
@@ -168,15 +168,15 @@ Si tienes una skill de Alexa propia, lo que responde puede aparecer también en 
 bun run voice:setup
 ```
 
-Crea `voice.json` en la carpeta de datos con un tema privado de [ntfy.sh](https://ntfy.sh) y una clave, y los muestra en tu terminal. La skill cifra cada respuesta, y un aviso cuando Alexa deja de escuchar, con esa clave (AES-256-GCM) y la publica en ese tema; el agente la escucha, la descifra y la pasa al teléfono. ntfy solo ve datos cifrados y en el PC no se abre ningún puerto. Los mensajes de más de un minuto se descartan. Reinicia oldeck después de crear el archivo. El formato del mensaje está en `src/agent/voice.ts`.
+Crea `voice.json` en la carpeta de datos con un tema privado de [ntfy.sh](https://ntfy.sh) y una clave, y los muestra en tu terminal. La skill cifra cada respuesta, y un aviso cuando Alexa deja de escuchar, con esa clave (AES-256-GCM) y la publica en ese tema; el agente la escucha, la descifra y la pasa al teléfono. ntfy solo ve datos cifrados y en el PC no se abre ningún puerto. Los mensajes de más de un minuto se descartan. Reinicia Oldeck después de crear el archivo. El formato del mensaje está en `src/agent/voice.ts`.
 
-La skill también puede mandarle al PC una búsqueda en internet: la pregunta, la respuesta, el resumen y las fuentes. oldeck la guarda como una página en `alexa` dentro de la carpeta de datos y la abre en el navegador predeterminado. La página no lleva scripts, todo el texto va escapado y solo enlaza direcciones `http` y `https`. ntfy guarda los mensajes 12 horas: si oldeck estaba apagado, al iniciar lee lo que llegó desde el último mensaje que procesó (lo anota en `voice-seen.json`) y abre las búsquedas que tengan menos de 12 horas.
+La skill también puede mandarle al PC una búsqueda en internet: la pregunta, la respuesta, el resumen y las fuentes. Oldeck la guarda como una página en `alexa` dentro de la carpeta de datos y la abre en el navegador predeterminado. La página no lleva scripts, todo el texto va escapado y solo enlaza direcciones `http` y `https`. ntfy guarda los mensajes 12 horas: si Oldeck estaba apagado, al iniciar lee lo que llegó desde el último mensaje que procesó (lo anota en `voice-seen.json`) y abre las búsquedas que tengan menos de 12 horas.
 
-También puede apagar, suspender o hibernar el PC (la skill pregunta antes). Apagar espera un minuto con una ventana de aviso encima de todo (una notificación la escondería "No molestar"), para guardar lo abierto, y se cancela con su botón Cancelar o con otra orden de la skill; los programas con cambios sin guardar pueden pedir confirmación. Una orden solo cuenta en el momento: si llega con más de un minuto de retraso (por ejemplo, porque oldeck estaba cerrado), se descarta. El código está en `src/agent/power.ts`.
+También puede apagar, suspender o hibernar el PC (la skill pregunta antes). Apagar espera un minuto con una ventana de aviso encima de todo (una notificación la escondería "No molestar"), para guardar lo abierto, y se cancela con su botón Cancelar o con otra orden de la skill; los programas con cambios sin guardar pueden pedir confirmación. Una orden solo cuenta en el momento: si llega con más de un minuto de retraso (por ejemplo, porque Oldeck estaba cerrado), se descarta. El código está en `src/agent/power.ts`.
 
-Y puede pasar lo que suena en Spotify (por ejemplo, en un Echo) al teléfono o al PC, en el mismo segundo, con Spotify Connect. Hace falta Spotify conectado en oldeck y, en el teléfono, la app de Spotify abierta o usada hace poco: si no, Spotify no lo muestra como dispositivo. oldeck le responde a la skill por el mismo tema, cifrado, para que Alexa diga si funcionó.
+Y puede pasar lo que suena en Spotify (por ejemplo, en un Echo) al teléfono o al PC, en el mismo segundo, con Spotify Connect. Hace falta Spotify conectado en Oldeck y, en el teléfono, la app de Spotify abierta o usada hace poco: si no, Spotify no lo muestra como dispositivo. Oldeck le responde a la skill por el mismo tema, cifrado, para que Alexa diga si funcionó.
 
-La skill también puede usar oldeck como un teléfono más. Antes de responder pide lo que oldeck ve (volumen, lo que suena, sistema, Discord, LoL, Steam, red, Claude Code, ajustes y todos los botones del panel), así que puedes preguntarle "¿cuánta RAM estoy usando?" o "¿quién está en el canal?". También manda las mismas órdenes que el teléfono, como pulsar un botón, multimedia, volumen, Spotify, test de velocidad, silenciar la llamada o cambiar el tema, y hace las mismas consultas de solo lectura (playlists y letras de Spotify, builds de LoL). También abre carpetas (Descargas, Documentos, Escritorio, Imágenes, Música, Videos) y lleva el panel del teléfono a una página por su nombre, fijándola si se lo pides ("en el oldeck abre la página de Spotify y fíjala"). En un portátil también cambia el brillo de la pantalla ("sube el brillo", "pon el brillo al 70"); un monitor externo no deja cambiarlo así, y Alexa te lo dice. Con Discord conectado en oldeck, "conéctame a Blitz" te mete en un canal de voz de ese servidor (el que tenga más gente); el nombre se busca sin importar mayúsculas ni tildes. "Desconéctame del Discord" te saca del canal. También pasa la imagen entre la pantalla del PC y el TV ("pasa la imagen al TV", "devuélvela al PC"), o la extiende o duplica en las dos, como Win+P. Si le pides que te muestre algo en el panel, como la letra o una build, lo deja en la ventana de Alexa para leerlo con calma: hasta unos 2.000 caracteres, dos minutos o hasta que la toques. Vaciar la papelera y responder a Claude Code piden confirmación primero. Todo va por el mismo tema cifrado: la respuesta de oldeck viaja comprimida y en partes de menos de 4 KB. ntfy.sh limita cuántos mensajes manda cada IP al día, y cada pregunta gasta uno o dos.
+La skill también puede usar Oldeck como un teléfono más. Antes de responder pide lo que Oldeck ve (volumen, lo que suena, sistema, Discord, LoL, Steam, red, Claude Code, ajustes y todos los botones del panel), así que puedes preguntarle "¿cuánta RAM estoy usando?" o "¿quién está en el canal?". También manda las mismas órdenes que el teléfono, como pulsar un botón, multimedia, volumen, Spotify, test de velocidad, silenciar la llamada o cambiar el tema, y hace las mismas consultas de solo lectura (playlists y letras de Spotify, builds de LoL). También abre carpetas (Descargas, Documentos, Escritorio, Imágenes, Música, Videos) y lleva el panel del teléfono a una página por su nombre, fijándola si se lo pides ("en el Oldeck abre la página de Spotify y fíjala"). En un portátil también cambia el brillo de la pantalla ("sube el brillo", "pon el brillo al 70"); un monitor externo no deja cambiarlo así, y Alexa te lo dice. Con Discord conectado en Oldeck, "conéctame a Blitz" te mete en un canal de voz de ese servidor (el que tenga más gente); el nombre se busca sin importar mayúsculas ni tildes. "Desconéctame del Discord" te saca del canal. También pasa la imagen entre la pantalla del PC y el TV ("pasa la imagen al TV", "devuélvela al PC"), o la extiende o duplica en las dos, como Win+P. Si le pides que te muestre algo en el panel, como la letra o una build, lo deja en la ventana de Alexa para leerlo con calma: hasta unos 2.000 caracteres, dos minutos o hasta que la toques. Vaciar la papelera y responder a Claude Code piden confirmación primero. Todo va por el mismo tema cifrado: la respuesta de Oldeck viaja comprimida y en partes de menos de 4 KB. ntfy.sh limita cuántos mensajes manda cada IP al día, y cada pregunta gasta uno o dos.
 
 ## Si el teléfono no conecta
 
@@ -185,10 +185,10 @@ La skill también puede usar oldeck como un teléfono más. Antes de responder p
 | "localhost rechazó la conexión" en el teléfono | En el teléfono, `localhost` es el propio teléfono. Usa la dirección con IP que muestra la consola (por ejemplo `http://192.168.1.20:7420`) o escanea el QR. |
 | La página no carga o tarda y falla | El firewall de Windows bloquea el puerto. En Configuración → Red e Internet → Wi‑Fi → *tu red*, el tipo de perfil debe ser **Privada**. Luego permite a `bun` en redes privadas con la regla de abajo. |
 | Funcionaba y dejó de funcionar tras cambiar la red a Privada | Cuando Windows preguntó la primera vez, `bun.exe` solo se permitió en redes **Públicas**. Crea la regla de abajo. |
-| El QR apunta a una IP `169.254.x.x` | Es un adaptador sin configurar. Conecta el PC al Wi‑Fi antes de arrancar oldeck. |
+| El QR apunta a una IP `169.254.x.x` | Es un adaptador sin configurar. Conecta el PC al Wi‑Fi antes de arrancar Oldeck. |
 | "Ese PIN no es correcto" | El PIN cambia después de cada emparejado y tras 10 intentos fallidos. Mira el actual en `http://localhost:7420/pair`, en el PC. |
 | El PC cambió de IP (el router le dio otra) | Si el panel estaba abierto, a los 15 s sin conexión busca el mismo PC en tu red, salta a la dirección nueva y entra solo, con una llave que guardó al conectarse (sirve una vez y se renueva). Si abres la dirección vieja desde cero, la página no carga: escanea el QR otra vez. Para que no vuelva a pasar, reserva una IP fija para el PC en tu router (suele llamarse *Reserva DHCP*). |
-| "Is port 7420 in use?" al arrancar | Otro programa usa el puerto 7420. Si es un oldeck anterior (por ejemplo el oculto que abre el inicio de Windows), el nuevo lo cierra solo y ocupa su lugar; cualquier otro programa no se toca. Ciérralo tú o cambia `port` en `settings.json`. |
+| "Is port 7420 in use?" al arrancar | Otro programa usa el puerto 7420. Si es un Oldeck anterior (por ejemplo el oculto que abre el inicio de Windows), el nuevo lo cierra solo y ocupa su lugar; cualquier otro programa no se toca. Ciérralo tú o cambia `port` en `settings.json`. |
 
 Regla de firewall (PowerShell **como administrador**; ajusta la ruta si `bun` está en otro sitio, la ves con `(Get-Command bun).Source`):
 
@@ -274,10 +274,10 @@ Widgets (`"kind": "widget"`, con `w` y `h` para el tamaño), que se tocan para a
 <details>
 <summary><b>Límites conocidos</b></summary>
 
-- Las teclas y el texto no llegan a ventanas abiertas **como administrador** (por ejemplo, el Administrador de tareas) mientras oldeck corra sin permisos de administrador. Es una protección de Windows.
+- Las teclas y el texto no llegan a ventanas abiertas **como administrador** (por ejemplo, el Administrador de tareas) mientras Oldeck corra sin permisos de administrador. Es una protección de Windows.
 - **Clip 30 s** pulsa `win+alt+g`: activa antes en Xbox Game Bar la grabación en segundo plano (Configuración → Juegos → Capturas).
 - `nowplaying` muestra apps que se integran con los controles multimedia de Windows (Spotify, navegadores, la mayoría de reproductores).
-- Para recibir el diseño por defecto nuevo tras actualizar oldeck, renombra o borra `layout.json`; se vuelve a crear al arrancar.
+- Para recibir el diseño por defecto nuevo tras actualizar Oldeck, renombra o borra `layout.json`; se vuelve a crear al arrancar.
 - Si `layout.json` tiene un error, la consola lo explica y el panel muestra el diseño por defecto sin tocar tu archivo.
 
 </details>

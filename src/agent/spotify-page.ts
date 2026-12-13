@@ -18,7 +18,7 @@ export function spotifyPage(o: { spotify: Spotify; port: number; spanish: boolea
 <form method="post" action="/spotify/client"><label>Client ID<input name="clientId" value="${esc(spotify.clientId())}" required pattern="[0-9a-fA-F]{32}" autocomplete="off" spellcheck="false"></label><button>${s("Guardar", "Save")}</button></form>
 ${spotify.clientId() ? `<a class="go" href="/spotify/login">${s("Conectar con Spotify", "Connect with Spotify")}</a>` : ""}`;
   return `<!doctype html><html lang="${o.spanish ? "es" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>oldeck · Spotify</title>
+<title>Oldeck · Spotify</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#000;color:#EDEDED;font:16px/1.5 system-ui,sans-serif}
 main{max-width:560px;padding:32px}h1{font-size:24px;font-weight:600;margin:0 0 16px}a{color:#22D3EE}code{display:inline-block;margin:6px 0;padding:4px 8px;border-radius:6px;background:#141414;user-select:all}
 li{margin-bottom:12px;color:#BDBDBD}form{display:flex;gap:8px;align-items:end;margin:16px 0}label{flex:1;display:grid;gap:6px;font-size:13px;color:#9A9A9A}

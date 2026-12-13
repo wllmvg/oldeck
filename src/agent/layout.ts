@@ -210,7 +210,7 @@ export function defaultLayout(spanish: boolean): Layout {
             steps: [
               { type: "open", target: "notepad" },
               { type: "delay", ms: 1200 },
-              { type: "text", text: s("Nota desde oldeck\n", "Note from oldeck\n") },
+              { type: "text", text: s("Nota desde Oldeck\n", "Note from Oldeck\n") },
             ],
           }),
         ],
