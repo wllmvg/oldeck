@@ -1,5 +1,6 @@
 import { kindOf, listenersFrom, projectFrom, projectOf, resultOf, statusFrom } from "../src/agent/dev";
 import { isOldeck } from "../src/agent/previous";
+import { WinHelper } from "../src/agent/win/helper";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -1172,4 +1173,30 @@ test("branch graph: every dot on the card, the ring on the branch you are on", a
   expect(g.dots.filter((d) => d.cls.includes("head"))).toHaveLength(1);
   expect(g.dots.find((d) => d.cls.includes("head"))!.cls).toContain("mine");
   expect(branchGraph("main", [], "main").dots.find((d) => d.cls.includes("head"))!.cls).toContain("base");
+});
+
+describe("Windows helper recovers", () => {
+  // stand-ins for PowerShell: one that never says it is ready, one that is ready and then never answers
+  const stuck = [process.execPath, "-e", "setInterval(() => {}, 1000)"];
+  const deaf = (log: string) => [process.execPath, "-e", `require("fs").appendFileSync(${JSON.stringify(log)}, "x"); console.log(JSON.stringify({ id: 0, ok: true })); setInterval(() => {}, 1000)`];
+
+  test("one stuck while starting is replaced on the next call, not waited on forever", async () => {
+    const h = new WinHelper(stuck, 300);
+    await expect(h.call("state")).rejects.toThrow("did not start");
+    await Bun.sleep(100);
+    const t = Date.now();
+    await expect(h.call("state")).rejects.toThrow("did not start");
+    expect(Date.now() - t).toBeGreaterThanOrEqual(250); // it really started a new one and waited again
+    h.stop();
+  });
+
+  test("one that stops answering three times in a row is closed and started again", async () => {
+    const log = join(dir, "helper-starts.txt");
+    const h = new WinHelper(deaf(log));
+    for (let i = 0; i < 3; i++) await expect(h.call("state", {}, 60)).rejects.toThrow("in time");
+    await Bun.sleep(300);
+    await expect(h.call("state", {}, 60)).rejects.toThrow("in time");
+    expect(await Bun.file(log).text()).toBe("xx");
+    h.stop();
+  });
 });

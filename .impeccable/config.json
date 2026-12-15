@@ -1,0 +1,35 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "oversized-h1",
+        "value": "*",
+        "files": [
+          "facebook/laminas.html"
+        ],
+        "createdAt": "2026-12-15T22:02:47.570Z",
+        "reason": "Claude: fixed-size social image, no fold; checked rendered PNGs"
+      },
+      {
+        "rule": "radial-spotlight-glow",
+        "value": "*",
+        "files": [
+          "facebook/laminas.html"
+        ],
+        "createdAt": "2026-12-15T22:02:47.724Z",
+        "reason": "Claude: intentional per-category tint in social images, text stays legible in rendered PNGs"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "facebook/og.html"
+        ],
+        "createdAt": "2026-12-15T22:03:26.552Z",
+        "reason": "Claude: false positive, light text on #07060a checked in rendered PNG"
+      }
+    ]
+  }
+}
